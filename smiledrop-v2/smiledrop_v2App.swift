@@ -6,9 +6,16 @@
 //
 
 import SwiftUI
+import FirebaseCore
 
 @main
 struct smiledrop_v2App: App {
+    
+    init() {
+        FirebaseApp.configure()
+        print("Firebase connected successfully")
+    }
+    
     var body: some Scene {
         WindowGroup {
             ContentView()

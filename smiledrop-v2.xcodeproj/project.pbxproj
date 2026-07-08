@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		BD281E44C9CE77F0E7CF35CD /* Pods_smiledrop_v2.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D1B91586FAC13564B7382D8 /* Pods_smiledrop_v2.framework */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		2093117A2FEDFB17006F0C2B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -27,6 +31,9 @@
 		209311682FEDFB16006F0C2B /* smiledrop-v2.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "smiledrop-v2.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		209311792FEDFB17006F0C2B /* smiledrop-v2Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "smiledrop-v2Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		209311832FEDFB17006F0C2B /* smiledrop-v2UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "smiledrop-v2UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		306C1E513E342E93B9E1C354 /* Pods-smiledrop-v2.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-smiledrop-v2.release.xcconfig"; path = "Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2.release.xcconfig"; sourceTree = "<group>"; };
+		66CA7FC342802243642749FA /* Pods-smiledrop-v2.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-smiledrop-v2.debug.xcconfig"; path = "Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2.debug.xcconfig"; sourceTree = "<group>"; };
+		7D1B91586FAC13564B7382D8 /* Pods_smiledrop_v2.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_smiledrop_v2.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -52,6 +59,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BD281E44C9CE77F0E7CF35CD /* Pods_smiledrop_v2.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -72,6 +80,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0882F35EB9737A3E8B7A8407 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				7D1B91586FAC13564B7382D8 /* Pods_smiledrop_v2.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		2093115F2FEDFB16006F0C2B = {
 			isa = PBXGroup;
 			children = (
@@ -79,6 +95,8 @@
 				2093117C2FEDFB17006F0C2B /* smiledrop-v2Tests */,
 				209311862FEDFB17006F0C2B /* smiledrop-v2UITests */,
 				209311692FEDFB16006F0C2B /* Products */,
+				5C565CF76534E108141DB08A /* Pods */,
+				0882F35EB9737A3E8B7A8407 /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -92,6 +110,15 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		5C565CF76534E108141DB08A /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				66CA7FC342802243642749FA /* Pods-smiledrop-v2.debug.xcconfig */,
+				306C1E513E342E93B9E1C354 /* Pods-smiledrop-v2.release.xcconfig */,
+			);
+			path = Pods;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -99,9 +126,11 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2093118D2FEDFB17006F0C2B /* Build configuration list for PBXNativeTarget "smiledrop-v2" */;
 			buildPhases = (
+				FE61C457F9D7287EAB9DC078 /* [CP] Check Pods Manifest.lock */,
 				209311642FEDFB16006F0C2B /* Sources */,
 				209311652FEDFB16006F0C2B /* Frameworks */,
 				209311662FEDFB16006F0C2B /* Resources */,
+				A2C8AFCF48A1E6DC6A21F49C /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
@@ -111,8 +140,6 @@
 				2093116A2FEDFB16006F0C2B /* smiledrop-v2 */,
 			);
 			name = "smiledrop-v2";
-			packageProductDependencies = (
-			);
 			productName = "smiledrop-v2";
 			productReference = 209311682FEDFB16006F0C2B /* smiledrop-v2.app */;
 			productType = "com.apple.product-type.application";
@@ -134,8 +161,6 @@
 				2093117C2FEDFB17006F0C2B /* smiledrop-v2Tests */,
 			);
 			name = "smiledrop-v2Tests";
-			packageProductDependencies = (
-			);
 			productName = "smiledrop-v2Tests";
 			productReference = 209311792FEDFB17006F0C2B /* smiledrop-v2Tests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -157,8 +182,6 @@
 				209311862FEDFB17006F0C2B /* smiledrop-v2UITests */,
 			);
 			name = "smiledrop-v2UITests";
-			packageProductDependencies = (
-			);
 			productName = "smiledrop-v2UITests";
 			productReference = 209311832FEDFB17006F0C2B /* smiledrop-v2UITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -230,6 +253,48 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A2C8AFCF48A1E6DC6A21F49C /* [CP] Embed Pods Frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2-frameworks-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Embed Pods Frameworks";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		FE61C457F9D7287EAB9DC078 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-smiledrop-v2-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		209311642FEDFB16006F0C2B /* Sources */ = {
@@ -385,6 +450,7 @@
 		};
 		2093118E2FEDFB17006F0C2B /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 66CA7FC342802243642749FA /* Pods-smiledrop-v2.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -393,6 +459,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"smiledrop-v2/Preview Content\"";
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -405,7 +472,10 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 1.0;
@@ -422,6 +492,7 @@
 		};
 		2093118F2FEDFB17006F0C2B /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 306C1E513E342E93B9E1C354 /* Pods-smiledrop-v2.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -430,6 +501,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"smiledrop-v2/Preview Content\"";
 				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -442,7 +514,10 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 1.0;
