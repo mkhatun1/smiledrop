@@ -42,6 +42,9 @@ struct HomeView: View {
     @State private var showSmileMatchPrompt = false
     @State private var showFindingPopup = false
     @State private var isFindingMatch = false //close popup and put it in the background
+    @State private var matchFound = false //Add to show Smile MAtch Found
+    @State private var showMessage = false //Add to make cancel findMatch search
+    @State private var matchSearchTask: Task<Void, Never>? //Add to cancel findMatch search
 
     var body: some View {
         ScrollView {
@@ -68,9 +71,21 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, 28)
 
-                if isFindingMatch {
+                if matchFound {
+                    MatchFoundCard(
+                        openAction: {
+                            showMessage = true
+                        },
+                        laterAction: {
+                            matchFound = false
+                        }
+                    )
+                } else if isFindingMatch {
                     FindingStatusCard {
+                        matchSearchTask?.cancel()
+                        matchSearchTask = nil
                         isFindingMatch = false
+                        matchFound = false
                         selectedFeeling = nil
                     }
                 } else {
@@ -95,10 +110,38 @@ struct HomeView: View {
         }
         .background(Color.blue.opacity(0.06))
         .alert("Would you like us to find your Smile Match? 💙", isPresented: $showSmileMatchPrompt) {
+//            Button("Yes, find my Smile Match") {
+//                isFindingMatch = true //add finding match card popup
+//                showFindingPopup = true
+//                matchFound = false
+            
+//                DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+//                        isFindingMatch = false
+//                        matchFound = true
+//                    } //Adding to generate smile match found
+//            }
+            
+            
             Button("Yes, find my Smile Match") {
                 isFindingMatch = true //add finding match card popup
+                matchFound = false
                 showFindingPopup = true
+
+                matchSearchTask?.cancel()
+
+                matchSearchTask = Task {
+                    try? await Task.sleep(for: .seconds(8))
+
+                    guard !Task.isCancelled else { return }
+
+                    await MainActor.run {
+                        isFindingMatch = false
+                        matchFound = true
+                    }
+                }
             }
+            
+            
             Button("Maybe later", role: .cancel) { }
         } message: {
             Text("We'll reach out to someone who might send you a few words of encouragement.")
@@ -107,7 +150,108 @@ struct HomeView: View {
             FindingSmileMatchView()
                 .presentationDetents([.medium])
         }
+        .sheet(isPresented: $showMessage) {
+            MiraMessageView()
+                .presentationDetents([.medium])
+        }
     }
+    
+    
+    
+    
+    //Mira MessageCard View
+    
+    struct MiraMessageView: View {
+        @Environment(\.dismiss) private var dismiss
+
+        var body: some View {
+            VStack(spacing: 24) {
+                HStack {
+                    Spacer()
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title2)
+                            .foregroundColor(.gray)
+                    }
+                }
+
+                Text("A Smile Drop from Mira 💙")
+                    .font(.title.bold())
+                    .foregroundColor(.navy)
+
+                Text("""
+                Take a deep breath. You are doing better than you think.
+
+                Be patient with yourself today, and remember that even small steps still move you forward.
+                """)
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.navy)
+                .padding()
+
+                Spacer()
+            }
+            .padding()
+        }
+    }
+    
+    
+    
+    
+    //Add MatchFoundCard View
+    
+    struct MatchFoundCard: View {
+        let openAction: () -> Void
+        let laterAction: () -> Void
+
+        var body: some View {
+            VStack(spacing: 18) {
+                Text("💙")
+                    .font(.system(size: 64))
+
+                Text("We found your Smile Match!")
+                    .font(.title.bold())
+                    .foregroundColor(.navy)
+                    .multilineTextAlignment(.center)
+
+                Text("Mira from Japan 🇯🇵 has sent you a Smile Drop.")
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.gray)
+
+                Text("Would you like to open it?")
+                    .foregroundColor(.navy)
+
+                Button("Open Smile Drop") {
+                    openAction()
+                }
+                .font(.headline)
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.blue)
+                .cornerRadius(14)
+
+                Button("Maybe Later") {
+                    laterAction()
+                }
+                .foregroundColor(.gray)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .background(Color.white)
+            .cornerRadius(24)
+            .shadow(color: .blue.opacity(0.12), radius: 16, x: 0, y: 8)
+            .padding(.horizontal)
+        }
+    }
+    
+    
+    //Add FindingStatus Card Vew
+    
     
     struct FindingStatusCard: View {
         let cancelAction: () -> Void
