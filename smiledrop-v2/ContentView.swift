@@ -100,9 +100,10 @@ struct HomeView: View {
                 if matchFound {
                     MatchFoundCard(
                         openAction: {
-                            miraMessageUnread = false
-                            matchFound = false
-                            showMessage = true
+                            miraMessageUnread = false      // Remove red badge
+                            matchFound = false             // Remove "We found your Smile Match" card
+                            selectedFeeling = nil          // Reset Home screen
+                            showMessage = true             // Open Mira's message
                         },
                         laterAction: {
                             matchFound = false
