@@ -1,9 +1,16 @@
 import SwiftUI
 
 struct ContentView: View {
+    
+    @State private var miraMessageUnread = false
+    @State private var miraMessageSaved = false
+
     var body: some View {
         TabView {
-            HomeView()
+            HomeView(
+                miraMessageSaved: $miraMessageSaved,
+                miraMessageUnread: $miraMessageUnread
+            )
                 .tabItem {
                     Image(systemName: "house.fill")
                     Text("Home")
@@ -15,11 +22,16 @@ struct ContentView: View {
                     Text("Send Kindness")
                 }
 
-            Text("Inbox")
-                .tabItem {
-                    Image(systemName: "envelope")
-                    Text("Inbox")
-                }
+            InboxView(
+                miraMessageSaved: $miraMessageSaved,
+                miraMessageUnread: $miraMessageUnread
+            )
+            .tabItem {
+                Image(systemName: "envelope")
+                Text("Inbox")
+            }
+            .badge(miraMessageUnread ? 1 : 0)
+            
 
             Text("My Smiles")
                 .tabItem {
@@ -33,18 +45,23 @@ struct ContentView: View {
                     Text("Profile")
                 }
         }
-        .accentColor(.blue)
+        .tint(.blue)
     }
 }
 
+
+// MARK: - Home
+
 struct HomeView: View {
-    @State private var selectedFeeling: String? = nil
+    @Binding var miraMessageSaved: Bool
+    @Binding var miraMessageUnread: Bool
+
+    @State private var selectedFeeling: String?
     @State private var showSmileMatchPrompt = false
-    @State private var showFindingPopup = false
-    @State private var isFindingMatch = false //close popup and put it in the background
-    @State private var matchFound = false //Add to show Smile MAtch Found
-    @State private var showMessage = false //Add to make cancel findMatch search
-    @State private var matchSearchTask: Task<Void, Never>? //Add to cancel findMatch search
+    @State private var isFindingMatch = false
+    @State private var matchFound = false
+    @State private var showMessage = false
+    @State private var matchSearchTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -61,9 +78,13 @@ struct HomeView: View {
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .foregroundColor(.navy)
 
-                    Text("Every day is a new chance\nto be kind, to grow, and\nto make a difference.")
-                        .font(.title3)
-                        .foregroundColor(.gray)
+                    Text("""
+                    Every day is a new chance
+                    to be kind, to grow, and
+                    to make a difference.
+                    """)
+                    .font(.title3)
+                    .foregroundColor(.gray)
 
                     Text("You’ve got this! ✨")
                         .font(.title3.bold())
@@ -78,15 +99,12 @@ struct HomeView: View {
                         },
                         laterAction: {
                             matchFound = false
+                            selectedFeeling = nil
                         }
                     )
                 } else if isFindingMatch {
                     FindingStatusCard {
-                        matchSearchTask?.cancel()
-                        matchSearchTask = nil
-                        isFindingMatch = false
-                        matchFound = false
-                        selectedFeeling = nil
+                        cancelMatchSearch()
                     }
                 } else {
                     FeelingSelectionCard(
@@ -95,285 +113,146 @@ struct HomeView: View {
                     )
                 }
 
-                Text("Your feelings and privacy are always important to us. This is a safe space. 💙")
-                    .font(.subheadline)
-                    .foregroundColor(.navy)
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.blue.opacity(0.08))
-                    .cornerRadius(18)
-                    .padding(.horizontal)
+                Text("""
+                Your feelings and privacy are always important to us. \
+                This is a safe space. 💙
+                """)
+                .font(.subheadline)
+                .foregroundColor(.navy)
+                .padding()
+                .frame(maxWidth: .infinity)
+                .background(Color.blue.opacity(0.08))
+                .cornerRadius(18)
+                .padding(.horizontal)
 
                 Spacer()
             }
             .padding(.bottom, 30)
         }
         .background(Color.blue.opacity(0.06))
-        .alert("Would you like us to find your Smile Match? 💙", isPresented: $showSmileMatchPrompt) {
-//            Button("Yes, find my Smile Match") {
-//                isFindingMatch = true //add finding match card popup
-//                showFindingPopup = true
-//                matchFound = false
-            
-//                DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-//                        isFindingMatch = false
-//                        matchFound = true
-//                    } //Adding to generate smile match found
-//            }
-            
-            
+        .alert(
+            "Would you like us to find your Smile Match? 💙",
+            isPresented: $showSmileMatchPrompt
+        ) {
             Button("Yes, find my Smile Match") {
-                isFindingMatch = true //add finding match card popup
-                matchFound = false
-                showFindingPopup = true
-
-                matchSearchTask?.cancel()
-
-                matchSearchTask = Task {
-                    try? await Task.sleep(for: .seconds(8))
-
-                    guard !Task.isCancelled else { return }
-
-                    await MainActor.run {
-                        isFindingMatch = false
-                        matchFound = true
-                    }
-                }
+                beginMatchSearch()
             }
-            
-            
-            Button("Maybe later", role: .cancel) { }
+
+            Button("Maybe later", role: .cancel) {
+                selectedFeeling = nil
+            }
         } message: {
-            Text("We'll reach out to someone who might send you a few words of encouragement.")
-        }
-        .sheet(isPresented: $showFindingPopup) {
-            FindingSmileMatchView()
-                .presentationDetents([.medium])
+            Text("""
+            We'll reach out to someone who might send you a few \
+            words of encouragement.
+            """)
         }
         .sheet(isPresented: $showMessage) {
             MiraMessageView()
                 .presentationDetents([.medium])
         }
-    }
-    
-    
-    
-    
-    //Mira MessageCard View
-    
-    struct MiraMessageView: View {
-        @Environment(\.dismiss) private var dismiss
-
-        var body: some View {
-            VStack(spacing: 24) {
-                HStack {
-                    Spacer()
-
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title2)
-                            .foregroundColor(.gray)
-                    }
-                }
-
-                Text("A Smile Drop from Mira 💙")
-                    .font(.title.bold())
-                    .foregroundColor(.navy)
-
-                Text("""
-                Take a deep breath. You are doing better than you think.
-
-                Be patient with yourself today, and remember that even small steps still move you forward.
-                """)
-                .font(.title3)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.navy)
-                .padding()
-
-                Spacer()
-            }
-            .padding()
-        }
-    }
-    
-    
-    
-    
-    //Add MatchFoundCard View
-    
-    struct MatchFoundCard: View {
-        let openAction: () -> Void
-        let laterAction: () -> Void
-
-        var body: some View {
-            VStack(spacing: 18) {
-                Text("💙")
-                    .font(.system(size: 64))
-
-                Text("We found your Smile Match!")
-                    .font(.title.bold())
-                    .foregroundColor(.navy)
-                    .multilineTextAlignment(.center)
-
-                Text("Mira from Japan 🇯🇵 has sent you a Smile Drop.")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.gray)
-
-                Text("Would you like to open it?")
-                    .foregroundColor(.navy)
-
-                Button("Open Smile Drop") {
-                    openAction()
-                }
-                .font(.headline)
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding()
-                .background(Color.blue)
-                .cornerRadius(14)
-
-                Button("Maybe Later") {
-                    laterAction()
-                }
-                .foregroundColor(.gray)
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity)
-            .background(Color.white)
-            .cornerRadius(24)
-            .shadow(color: .blue.opacity(0.12), radius: 16, x: 0, y: 8)
-            .padding(.horizontal)
-        }
-    }
-    
-    
-    //Add FindingStatus Card Vew
-    
-    
-    struct FindingStatusCard: View {
-        let cancelAction: () -> Void
-
-        var body: some View {
-            VStack(spacing: 18) {
-                Text("🌎")
-                    .font(.system(size: 70))
-
-                Text("Finding your Smile Match...")
-                    .font(.title.bold())
-                    .foregroundColor(.navy)
-
-                Text("We’re reaching out to someone who may send you a few words of encouragement.")
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.gray)
-
-                Text("We’ll let you know when we find your match. 💙")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.blue)
-
-                Button("Cancel Request") {
-                    cancelAction()
-                }
-                .font(.headline)
-                .foregroundColor(.red)
-                .padding(.top, 6)
-            }
-            .padding()
-            .frame(maxWidth: .infinity)
-            .background(Color.white)
-            .cornerRadius(24)
-            .shadow(color: .blue.opacity(0.12), radius: 16, x: 0, y: 8)
-            .padding(.horizontal)
+        .onDisappear {
+            matchSearchTask?.cancel()
         }
     }
 
-    struct FeelingSelectionCard: View {
-        @Binding var selectedFeeling: String?
-        @Binding var showSmileMatchPrompt: Bool
+    private func beginMatchSearch() {
+        matchSearchTask?.cancel()
 
-        var body: some View {
-            VStack(spacing: 18) {
-                Text("How are you feeling today?")
-                    .font(.title.bold())
-                    .foregroundColor(.navy)
+        isFindingMatch = true
+        matchFound = false
 
-                Text("Your feeling helps us find the right kindness for you. 💙")
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.gray)
+        matchSearchTask = Task {
+            try? await Task.sleep(for: .seconds(8))
 
-                Text("Please choose one to continue")
-                    .font(.headline)
-                    .foregroundColor(.blue)
-
-                HStack(spacing: 12) {
-                    FeelingCard(
-                        title: "I’m feeling\nvery happy",
-                        emoji: "😊",
-                        color: .green,
-                        selected: selectedFeeling == "happy"
-                    ) {
-                        selectedFeeling = "happy"
-                    }
-
-                    FeelingCard(
-                        title: "I’m feeling\na little low",
-                        emoji: "😐",
-                        color: .orange,
-                        selected: selectedFeeling == "low"
-                    ) {
-                        selectedFeeling = "low"
-                        showSmileMatchPrompt = true
-                    }
-
-                    FeelingCard(
-                        title: "I’m feeling\nunsure",
-                        emoji: "😕",
-                        color: .blue,
-                        selected: selectedFeeling == "unsure"
-                    ) {
-                        selectedFeeling = "unsure"
-                    }
-                }
+            guard !Task.isCancelled else {
+                return
             }
-            .padding()
-            .background(Color.white)
-            .cornerRadius(24)
-            .shadow(color: .blue.opacity(0.12), radius: 16, x: 0, y: 8)
-            .padding(.horizontal)
+
+            await MainActor.run {
+                isFindingMatch = false
+                matchFound = true
+                miraMessageSaved = true
+                miraMessageUnread = true
+                matchSearchTask = nil
+            }
         }
     }
-    
-    struct FindingSmileMatchView: View {
-        var body: some View {
-            VStack(spacing: 22) {
-                Text("🌎")
-                    .font(.system(size: 80))
 
-                Text("Finding your Smile Match...")
-                    .font(.title.bold())
-                    .foregroundColor(.navy)
+    private func cancelMatchSearch() {
+        matchSearchTask?.cancel()
+        matchSearchTask = nil
 
-                Text("We’re reaching out to someone who may send you a few words of encouragement.")
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.gray)
-                    .padding(.horizontal)
-
-                Text("We’ll let you know when we find your match. 💙")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.blue)
-
-                Spacer()
-            }
-            .padding(.top, 40)
-        }
+        isFindingMatch = false
+        matchFound = false
+        selectedFeeling = nil
     }
-    
-
 }
+
+
+// MARK: - Feeling selection
+
+struct FeelingSelectionCard: View {
+    @Binding var selectedFeeling: String?
+    @Binding var showSmileMatchPrompt: Bool
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("How are you feeling today?")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+
+            Text("Your feeling helps us find the right kindness for you. 💙")
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+
+            Text("Please choose one to continue")
+                .font(.headline)
+                .foregroundColor(.blue)
+
+            HStack(spacing: 12) {
+                FeelingCard(
+                    title: "I’m feeling\nvery happy",
+                    emoji: "😊",
+                    color: .green,
+                    selected: selectedFeeling == "happy"
+                ) {
+                    selectedFeeling = "happy"
+                }
+
+                FeelingCard(
+                    title: "I’m feeling\na little low",
+                    emoji: "😐",
+                    color: .orange,
+                    selected: selectedFeeling == "low"
+                ) {
+                    selectedFeeling = "low"
+                    showSmileMatchPrompt = true
+                }
+
+                FeelingCard(
+                    title: "I’m feeling\nunsure",
+                    emoji: "😕",
+                    color: .blue,
+                    selected: selectedFeeling == "unsure"
+                ) {
+                    selectedFeeling = "unsure"
+                }
+            }
+        }
+        .padding()
+        .background(Color.white)
+        .cornerRadius(24)
+        .shadow(
+            color: .blue.opacity(0.12),
+            radius: 16,
+            x: 0,
+            y: 8
+        )
+        .padding(.horizontal)
+    }
+}
+
 
 struct FeelingCard: View {
     let title: String
@@ -394,30 +273,253 @@ struct FeelingCard: View {
                     .foregroundColor(color)
 
                 Circle()
-                    .stroke(selected ? color : Color.gray.opacity(0.5), lineWidth: 2)
+                    .stroke(
+                        selected ? color : Color.gray.opacity(0.5),
+                        lineWidth: 2
+                    )
                     .frame(width: 24, height: 24)
-                    .overlay(
+                    .overlay {
                         Circle()
                             .fill(selected ? color : Color.clear)
                             .frame(width: 12, height: 12)
-                    )
+                    }
             }
             .padding()
             .frame(maxWidth: .infinity, minHeight: 170)
             .background(color.opacity(0.08))
             .cornerRadius(18)
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: 18)
-                    .stroke(selected ? color : color.opacity(0.25), lineWidth: 1.5)
-            )
+                    .stroke(
+                        selected ? color : color.opacity(0.25),
+                        lineWidth: 1.5
+                    )
+            }
         }
         .buttonStyle(.plain)
     }
 }
 
-extension Color {
-    static let navy = Color(red: 0.03, green: 0.11, blue: 0.32)
+
+// MARK: - Finding status
+
+struct FindingStatusCard: View {
+    let cancelAction: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("🌎")
+                .font(.system(size: 70))
+
+            Text("Finding your Smile Match...")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text("""
+            We’re reaching out to someone who may send you a few \
+            words of encouragement.
+            """)
+            .multilineTextAlignment(.center)
+            .foregroundColor(.gray)
+
+            Text("We’ll let you know when we find your match. 💙")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.blue)
+
+            Button("Cancel Request") {
+                cancelAction()
+            }
+            .font(.headline)
+            .foregroundColor(.red)
+            .padding(.top, 6)
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(Color.white)
+        .cornerRadius(24)
+        .shadow(
+            color: .blue.opacity(0.12),
+            radius: 16,
+            x: 0,
+            y: 8
+        )
+        .padding(.horizontal)
+    }
 }
+
+
+// MARK: - Match found
+
+struct MatchFoundCard: View {
+    let openAction: () -> Void
+    let laterAction: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("💙")
+                .font(.system(size: 64))
+
+            Text("We found your Smile Match!")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text("Mira from Japan 🇯🇵 has sent you a Smile Drop.")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+
+            Text("Would you like to open it?")
+                .foregroundColor(.navy)
+
+            Button("Open Smile Drop") {
+                openAction()
+            }
+            .font(.headline)
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(Color.blue)
+            .cornerRadius(14)
+
+            Button("Maybe Later") {
+                laterAction()
+            }
+            .foregroundColor(.gray)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(Color.white)
+        .cornerRadius(24)
+        .shadow(
+            color: .blue.opacity(0.12),
+            radius: 16,
+            x: 0,
+            y: 8
+        )
+        .padding(.horizontal)
+    }
+}
+
+
+// MARK: - Mira message
+
+struct MiraMessageView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 24) {
+            HStack {
+                Spacer()
+
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title2)
+                        .foregroundColor(.gray)
+                }
+            }
+
+            Text("A Smile Drop from Mira 💙")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text("""
+            Take a deep breath. You are doing better than you think.
+
+            Be patient with yourself today, and remember that even \
+            small steps still move you forward.
+            """)
+            .font(.title3)
+            .multilineTextAlignment(.center)
+            .foregroundColor(.navy)
+            .padding()
+
+            Spacer()
+        }
+        .padding()
+    }
+}
+
+
+// MARK: - Inbox
+
+struct InboxView: View {
+    @Binding var miraMessageSaved: Bool
+    @Binding var miraMessageUnread: Bool
+    @State private var showMessage = false
+
+    var body: some View {
+        NavigationStack {
+            VStack {
+                if miraMessageSaved {
+                    Button {
+                        miraMessageUnread = false
+                        showMessage = true
+                    } label: {
+                        HStack(spacing: 14) {
+                            Text("💙")
+                                .font(.largeTitle)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Smile Drop from Mira")
+                                    .font(.headline)
+                                    .foregroundColor(.navy)
+
+                                Text("Mira from Japan sent you a message.")
+                                    .font(.subheadline)
+                                    .foregroundColor(.gray)
+                            }
+
+                            Spacer()
+
+                            Image(systemName: "chevron.right")
+                                .foregroundColor(.gray)
+                        }
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(18)
+                        .shadow(
+                            color: .blue.opacity(0.1),
+                            radius: 10
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding()
+                } else {
+                    Text("Your Inbox is empty.")
+                        .foregroundColor(.gray)
+                        .padding(.top, 40)
+                }
+
+                Spacer()
+            }
+            .frame(maxWidth: .infinity)
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("Inbox")
+            .sheet(isPresented: $showMessage) {
+                MiraMessageView()
+                    .presentationDetents([.medium])
+            }
+        }
+    }
+}
+
+
+// MARK: - Colors
+
+extension Color {
+    static let navy = Color(
+        red: 0.03,
+        green: 0.11,
+        blue: 0.32
+    )
+}
+
 
 #Preview {
     ContentView()
