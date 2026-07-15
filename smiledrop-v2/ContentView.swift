@@ -4,12 +4,15 @@ struct ContentView: View {
     
     @State private var miraMessageUnread = false
     @State private var miraMessageSaved = false
+    @State private var appreciationSent = false
+    
 
     var body: some View {
         TabView {
             HomeView(
                 miraMessageSaved: $miraMessageSaved,
-                miraMessageUnread: $miraMessageUnread
+                miraMessageUnread: $miraMessageUnread,
+                appreciationSent: $appreciationSent
             )
                 .tabItem {
                     Image(systemName: "house.fill")
@@ -24,7 +27,8 @@ struct ContentView: View {
 
             InboxView(
                 miraMessageSaved: $miraMessageSaved,
-                miraMessageUnread: $miraMessageUnread
+                miraMessageUnread: $miraMessageUnread,
+                appreciationSent: $appreciationSent
             )
             .tabItem {
                 Image(systemName: "envelope")
@@ -55,6 +59,7 @@ struct ContentView: View {
 struct HomeView: View {
     @Binding var miraMessageSaved: Bool
     @Binding var miraMessageUnread: Bool
+    @Binding var appreciationSent: Bool
 
     @State private var selectedFeeling: String?
     @State private var showSmileMatchPrompt = false
@@ -95,6 +100,8 @@ struct HomeView: View {
                 if matchFound {
                     MatchFoundCard(
                         openAction: {
+                            miraMessageUnread = false
+                            matchFound = false
                             showMessage = true
                         },
                         laterAction: {
@@ -148,7 +155,10 @@ struct HomeView: View {
             """)
         }
         .sheet(isPresented: $showMessage) {
-            MiraMessageView()
+            MiraMessageView(
+                appreciationSent: $appreciationSent,
+                messageUnread: $miraMessageUnread
+            )
                 .presentationDetents([.medium])
         }
         .onDisappear {
@@ -404,44 +414,81 @@ struct MatchFoundCard: View {
 }
 
 
-// MARK: - Mira message
+// MARK: - Mira message updated to add Appreciation
 
 struct MiraMessageView: View {
     @Environment(\.dismiss) private var dismiss
+//    @State private var appreciationSent = false //coenting out to add the Appriciation Bool
+    @Binding var appreciationSent: Bool
+    @Binding var messageUnread: Bool
+
+    let appreciationOptions = [
+        "I appreciate your kind words!",
+        "Thank you!",
+        "You just made my day!"
+    ]
 
     var body: some View {
-        VStack(spacing: 24) {
-            HStack {
-                Spacer()
+        ScrollView {
+            VStack(spacing: 24) {
+                HStack {
+                    Spacer()
 
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title2)
-                        .foregroundColor(.gray)
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title2)
+                            .foregroundColor(.gray)
+                    }
+                }
+
+                Text("A Smile Drop from Mira 💙")
+                    .font(.title.bold())
+                    .foregroundColor(.navy)
+                    .multilineTextAlignment(.center)
+
+                Text("""
+                Take a deep breath. You are doing better than you think.
+
+                Be patient with yourself today, and remember that even small steps still move you forward.
+                """)
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.navy)
+                .padding()
+
+                if appreciationSent {
+                    Text("Your appreciation was sent to Mira. 💙")
+                        .font(.headline)
+                        .foregroundColor(.blue)
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(Color.blue.opacity(0.08))
+                        .cornerRadius(16)
+                } else {
+                    Text("Would you like to thank Mira?")
+                        .font(.headline)
+                        .foregroundColor(.navy)
+
+                    ForEach(appreciationOptions, id: \.self) { reply in
+                        Button(reply) {
+                            appreciationSent = true
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.blue.opacity(0.1))
+                        .foregroundColor(.blue)
+                        .cornerRadius(14)
+                    }
                 }
             }
-
-            Text("A Smile Drop from Mira 💙")
-                .font(.title.bold())
-                .foregroundColor(.navy)
-                .multilineTextAlignment(.center)
-
-            Text("""
-            Take a deep breath. You are doing better than you think.
-
-            Be patient with yourself today, and remember that even \
-            small steps still move you forward.
-            """)
-            .font(.title3)
-            .multilineTextAlignment(.center)
-            .foregroundColor(.navy)
             .padding()
-
-            Spacer()
+            
         }
-        .padding()
+        .onAppear {
+            messageUnread = false
+        }
     }
 }
 
@@ -451,6 +498,8 @@ struct MiraMessageView: View {
 struct InboxView: View {
     @Binding var miraMessageSaved: Bool
     @Binding var miraMessageUnread: Bool
+    @Binding var appreciationSent: Bool
+    
     @State private var showMessage = false
 
     var body: some View {
@@ -502,7 +551,10 @@ struct InboxView: View {
             .background(Color.blue.opacity(0.06))
             .navigationTitle("Inbox")
             .sheet(isPresented: $showMessage) {
-                MiraMessageView()
+                MiraMessageView(
+                    appreciationSent: $appreciationSent,
+                    messageUnread: $miraMessageUnread
+                )
                     .presentationDetents([.medium])
             }
         }
