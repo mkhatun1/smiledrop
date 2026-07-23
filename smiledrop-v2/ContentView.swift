@@ -30,10 +30,10 @@ struct ContentView: View {
                 miraMessageUnread: $miraMessageUnread,
                 appreciationSent: $appreciationSent
             )
-            .tabItem {
-                Image(systemName: "envelope")
-                Text("Inbox")
-            }
+                .tabItem {
+                    Image(systemName: "envelope")
+                    Text("Inbox")
+                }
             .badge(miraMessageUnread ? 1 : 0)
             
 
@@ -48,10 +48,32 @@ struct ContentView: View {
                     Image(systemName: "person")
                     Text("Profile")
                 }
-        }
+        } // close TabView
         .tint(.blue)
+    } //Close body
+}// close ContentView
+
+// MARK: - REPLACE ALL SHEETS WITH A SINGLE ACTIVE SHEET
+
+enum ActiveSheet: Identifiable {
+    case miraMessage
+    case happy
+    case unsure
+    case sendSmileDrop
+    
+    var id: String {
+        switch self {
+        case .miraMessage:
+            return "miraMessage"
+        case .happy:
+            return "happy"
+        case .unsure:
+            return "unsure"
+        case .sendSmileDrop: return "sendSmileDrop"
+        }
     }
 }
+
 
 
 // MARK: - Home
@@ -65,11 +87,12 @@ struct HomeView: View {
     @State private var showSmileMatchPrompt = false
     @State private var isFindingMatch = false
     @State private var matchFound = false
-    @State private var showMessage = false
     @State private var matchSearchTask: Task<Void, Never>?
     
-    @State private var showHappyPopup = false
-    @State private var showUnsurePopup = false
+//    @State private var showMessage = false
+//    @State private var showHappyPopup = false
+//    @State private var showUnsurePopup = false
+    @State private var activeSheet: ActiveSheet?// replacing above 3 sheets with this single sheet
 
     var body: some View {
         ScrollView {
@@ -106,7 +129,8 @@ struct HomeView: View {
                             miraMessageUnread = false      // Remove red badge
                             matchFound = false             // Remove "We found your Smile Match" card
                             selectedFeeling = nil          // Reset Home screen
-                            showMessage = true             // Open Mira's message
+//                            showMessage = true             // Open Mira's message
+                            activeSheet = .miraMessage
                         },
                         laterAction: {
                             matchFound = false
@@ -121,8 +145,12 @@ struct HomeView: View {
                     FeelingSelectionCard(
                         selectedFeeling: $selectedFeeling,
                         showSmileMatchPrompt: $showSmileMatchPrompt,
-                        showHappyPopup: $showHappyPopup,
-                        showUnsurePopup: $showUnsurePopup
+                        openHappySheet: {
+                            activeSheet = .happy
+                        },
+                        openUnsureSheet: {
+                            activeSheet = .unsure
+                        }
                     )
                 }
 
@@ -160,28 +188,44 @@ struct HomeView: View {
             words of encouragement.
             """)
         }
-        .sheet(isPresented: $showMessage) {
-            MiraMessageView(
-                appreciationSent: $appreciationSent,
-                messageUnread: $miraMessageUnread
-            )
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+
+            case .miraMessage:
+                MiraMessageView(
+                    appreciationSent: $appreciationSent,
+                    messageUnread: $miraMessageUnread
+                )
                 .presentationDetents([.medium])
-        }
-        
-        
-        .sheet(isPresented: $showHappyPopup) {
-            HappyView()
+
+            case .happy:
+                HappyView {
+                    // Open the sending flow after HappyView closes.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        activeSheet = .sendSmileDrop
+                    }
+                }
                 .presentationDetents([.medium])
-        }
-        .sheet(isPresented: $showUnsurePopup) {
-            UnsureView(showSmileMatchPrompt: $showSmileMatchPrompt)
+
+            case .unsure:
+                UnsureView(
+                    showSmileMatchPrompt: $showSmileMatchPrompt
+                )
                 .presentationDetents([.medium])
-        }
-        
-        .onDisappear {
-            matchSearchTask?.cancel()
-        }
-    }
+
+            case .sendSmileDrop:
+                SendSmileDropView {
+                    activeSheet = nil
+                    selectedFeeling = nil
+                }
+                .presentationDetents([.large])
+            }
+        }//close sheet
+
+            .onDisappear {
+                matchSearchTask?.cancel()
+            }
+    }//close body
 
     private func beginMatchSearch() {
         matchSearchTask?.cancel()
@@ -214,7 +258,7 @@ struct HomeView: View {
         matchFound = false
         selectedFeeling = nil
     }
-}
+}//close HomeView
 
 
 // MARK: - Feeling selection
@@ -222,8 +266,10 @@ struct HomeView: View {
 struct FeelingSelectionCard: View {
     @Binding var selectedFeeling: String?
     @Binding var showSmileMatchPrompt: Bool
-    @Binding var showHappyPopup: Bool
-    @Binding var showUnsurePopup: Bool
+//    @Binding var showHappyPopup: Bool
+//    @Binding var showUnsurePopup: Bool
+    let openHappySheet: () -> Void
+    let openUnsureSheet: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -247,7 +293,7 @@ struct FeelingSelectionCard: View {
                     selected: selectedFeeling == "happy"
                 ) {
                     selectedFeeling = "happy"
-                    showHappyPopup = true
+                    openHappySheet()
                 }
                 
                 FeelingCard(
@@ -267,7 +313,7 @@ struct FeelingSelectionCard: View {
                     selected: selectedFeeling == "unsure"
                 ) {
                     selectedFeeling = "unsure"
-                    showUnsurePopup = true
+                    openUnsureSheet()
                 }
             } // close HStack
         } //close VStack
@@ -287,16 +333,15 @@ struct FeelingSelectionCard: View {
 
 
 
-// MARK HAPPYCARD
+// MARK: HAPPYCARD
 
 struct HappyView: View {
+    @Environment(\.dismiss) private var dismiss
 
-    @Environment(\.dismiss) var dismiss
+    let onSendSmileDrop: () -> Void
 
     var body: some View {
-
         VStack(spacing: 24) {
-
             Text("😊")
                 .font(.system(size: 70))
 
@@ -304,14 +349,15 @@ struct HappyView: View {
                 .font(.title.bold())
                 .foregroundColor(.navy)
 
-            Text("""
-Your happiness might be exactly what someone else needs today.
-""")
-            .multilineTextAlignment(.center)
+            Text("Your happiness might be exactly what someone else needs today.")
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
 
             Button("Send a Smile Drop") {
-
+                dismiss()
+                onSendSmileDrop()
             }
+            .font(.headline)
             .frame(maxWidth: .infinity)
             .padding()
             .background(Color.blue)
@@ -321,13 +367,208 @@ Your happiness might be exactly what someone else needs today.
             Button("Maybe Later") {
                 dismiss()
             }
-        } //<- close VStack
+            .foregroundColor(.gray)
+        }//<-close Vstack
         .padding()
-    } //<- close body
-} //<- close HappyView
+    }//<-close body
+}// <- close HappyView
 
 
-// MARK UNSURECARD
+// MARK: SMILEDROP VIEW
+struct SendSmileDropView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let onFinished: () -> Void
+
+    @State private var isFindingRecipient = false
+    @State private var recipientFound = false
+    @State private var smileDropSent = false
+    @State private var selectedMessage: String?
+
+    private let messageOptions = [
+        "You are stronger than you realize. Keep going! 💙",
+        "I hope something wonderful finds you today. 😊",
+        "Take things one step at a time. You’ve got this! ✨",
+        "Someone out here believes in you. 🌎"
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+
+                if smileDropSent {
+                    sentConfirmation
+                } else if recipientFound {
+                    recipientAndMessageSelection
+                } else if isFindingRecipient {
+                    findingRecipient
+                } else {
+                    introduction
+                }
+            }
+            .padding(24)
+        }
+    }
+
+    private var introduction: some View {
+        VStack(spacing: 22) {
+            Text("💙")
+                .font(.system(size: 70))
+
+            Text("Share your happiness")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+
+            Text("""
+            We'll find someone who recently asked for a little kindness.
+            """)
+            .multilineTextAlignment(.center)
+            .foregroundColor(.gray)
+
+            Button("Find Someone") {
+                findRecipient()
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(Color.blue)
+            .foregroundColor(.white)
+            .cornerRadius(14)
+
+            Button("Maybe Later") {
+                dismiss()
+            }
+            .foregroundColor(.gray)
+        }
+    }
+
+    private var findingRecipient: some View {
+        VStack(spacing: 22) {
+            ProgressView()
+                .scaleEffect(1.5)
+                .padding()
+
+            Text("Finding someone who could use a Smile Drop...")
+                .font(.title2.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text("We're looking for someone who requested encouragement.")
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+
+            Button("Cancel") {
+                isFindingRecipient = false
+            }
+            .foregroundColor(.red)
+        }
+    }
+
+    private var recipientAndMessageSelection: some View {
+        VStack(spacing: 20) {
+            Text("🌎")
+                .font(.system(size: 60))
+
+            Text("Someone is waiting for kindness")
+                .font(.title2.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text("Alex from Canada 🇨🇦 requested a Smile Drop.")
+                .font(.headline)
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+
+            Text("Choose a message")
+                .font(.headline)
+                .foregroundColor(.navy)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            ForEach(messageOptions, id: \.self) { message in
+                Button {
+                    selectedMessage = message
+                } label: {
+                    HStack {
+                        Text(message)
+                            .multilineTextAlignment(.leading)
+                            .foregroundColor(.navy)
+
+                        Spacer()
+
+                        Image(
+                            systemName: selectedMessage == message
+                            ? "checkmark.circle.fill"
+                            : "circle"
+                        )
+                        .foregroundColor(.blue)
+                    }
+                    .padding()
+                    .background(Color.blue.opacity(0.08))
+                    .cornerRadius(14)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button("Send Smile Drop") {
+                smileDropSent = true
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(
+                selectedMessage == nil
+                ? Color.gray.opacity(0.4)
+                : Color.blue
+            )
+            .foregroundColor(.white)
+            .cornerRadius(14)
+            .disabled(selectedMessage == nil)
+        }
+    }
+
+    private var sentConfirmation: some View {
+        VStack(spacing: 24) {
+            Text("💙")
+                .font(.system(size: 72))
+
+            Text("Your Smile Drop was sent!")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text("Your kindness is now on its way to Alex.")
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+
+            Button("Done") {
+                dismiss()
+                onFinished()
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(Color.blue)
+            .foregroundColor(.white)
+            .cornerRadius(14)
+        }
+    }
+
+    private func findRecipient() {
+        isFindingRecipient = true
+
+        // Temporary simulated matching.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            isFindingRecipient = false
+            recipientFound = true
+        }
+    }
+}
+
+
+
+
+
+// MARK: UNSURECARD
 struct UnsureView: View {
 
     @Environment(\.dismiss) var dismiss
@@ -625,6 +866,7 @@ struct InboxView: View {
                     Button {
                         miraMessageUnread = false
                         showMessage = true
+//                        activeSheet = .miraMessage
                     } label: {
                         HStack(spacing: 14) {
                             Text("💙")
