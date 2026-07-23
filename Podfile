@@ -5,4 +5,5 @@ target 'smiledrop-v2' do
 
   pod 'FirebaseCore'
   pod 'FirebaseAuth'
+  pod 'FirebaseFirestore'
 end
