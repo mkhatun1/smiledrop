@@ -689,15 +689,22 @@ enum ActiveSheet: Identifiable {
 // MARK: - Home
 
 struct HomeView: View {
+    @EnvironmentObject private var authManager: AuthManager
+
     @Binding var miraMessageSaved: Bool
     @Binding var miraMessageUnread: Bool
     @Binding var appreciationSent: Bool
+
+    private let db = Firestore.firestore()
 
     @State private var selectedFeeling: String?
     @State private var showSmileMatchPrompt = false
     @State private var isFindingMatch = false
     @State private var matchFound = false
     @State private var matchSearchTask: Task<Void, Never>?
+    @State private var activeSmileRequestID: String?
+    @State private var requestErrorMessage = ""
+    @State private var showRequestError = false
     
 //    @State private var showMessage = false
 //    @State private var showHappyPopup = false
@@ -831,31 +838,58 @@ struct HomeView: View {
                 .presentationDetents([.large])
             }
         }//close sheet
-
-            .onDisappear {
-                matchSearchTask?.cancel()
-            }
+        .alert("Smile Drop", isPresented: $showRequestError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(requestErrorMessage)
+        }
+        .task {
+            await restoreExistingSmileRequest()
+        }
+        .onDisappear {
+            matchSearchTask?.cancel()
+        }
     }//close body
 
     private func beginMatchSearch() {
-        matchSearchTask?.cancel()
+        guard let user = authManager.user else {
+            showRequestError("Please sign in again before requesting a Smile Match.")
+            return
+        }
 
+        matchSearchTask?.cancel()
         isFindingMatch = true
         matchFound = false
 
         matchSearchTask = Task {
-            try? await Task.sleep(for: .seconds(8))
+            do {
+                let document = try await db.collection("smileRequests").addDocument(data: [
+                    "requesterID": user.uid,
+                    "requesterSmileName": authManager.smileName,
+                    "requesterCountry": authManager.country,
+                    "feeling": selectedFeeling ?? "low",
+                    "status": "waiting",
+                    "createdAt": FieldValue.serverTimestamp()
+                ])
 
-            guard !Task.isCancelled else {
-                return
-            }
+                guard !Task.isCancelled else {
+                    try? await document.delete()
+                    return
+                }
 
-            await MainActor.run {
-                isFindingMatch = false
-                matchFound = true
-                miraMessageSaved = true
-                miraMessageUnread = true
-                matchSearchTask = nil
+                await MainActor.run {
+                    activeSmileRequestID = document.documentID
+                    isFindingMatch = true
+                    matchFound = false
+                    matchSearchTask = nil
+                }
+            } catch {
+                await MainActor.run {
+                    isFindingMatch = false
+                    selectedFeeling = nil
+                    matchSearchTask = nil
+                    showRequestError(error.localizedDescription)
+                }
             }
         }
     }
@@ -864,9 +898,62 @@ struct HomeView: View {
         matchSearchTask?.cancel()
         matchSearchTask = nil
 
+        let requestID = activeSmileRequestID
+        activeSmileRequestID = nil
         isFindingMatch = false
         matchFound = false
         selectedFeeling = nil
+
+        guard let requestID else {
+            return
+        }
+
+        Task {
+            do {
+                try await db.collection("smileRequests")
+                    .document(requestID)
+                    .delete()
+            } catch {
+                await MainActor.run {
+                    showRequestError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func restoreExistingSmileRequest() async {
+        guard let user = authManager.user else {
+            return
+        }
+
+        do {
+            let snapshot = try await db.collection("smileRequests")
+                .whereField("requesterID", isEqualTo: user.uid)
+                .limit(to: 10)
+                .getDocuments()
+
+            guard let existingRequest = snapshot.documents.first(where: {
+                ($0.data()["status"] as? String) == "waiting"
+            }) else {
+                return
+            }
+
+            await MainActor.run {
+                activeSmileRequestID = existingRequest.documentID
+                selectedFeeling = existingRequest.data()["feeling"] as? String ?? "low"
+                isFindingMatch = true
+                matchFound = false
+            }
+        } catch {
+            await MainActor.run {
+                showRequestError(error.localizedDescription)
+            }
+        }
+    }
+
+    private func showRequestError(_ message: String) {
+        requestErrorMessage = message
+        showRequestError = true
     }
 }//close HomeView
 
