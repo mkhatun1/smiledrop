@@ -1,6 +1,351 @@
 import SwiftUI
+import FirebaseAuth
+import FirebaseFirestore
+
+
+// MARK: - Authentication Manager
+
+@MainActor
+final class AuthManager: ObservableObject {
+    @Published var user: User?
+    @Published var isLoading = true
+    @Published var hasCompletedProfile = false
+    @Published var smileName = ""
+    @Published var country = ""
+
+    private let db = Firestore.firestore()
+    private var authListener: AuthStateDidChangeListenerHandle?
+
+    init() {
+        authListener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+            Task { @MainActor in
+                guard let self else { return }
+
+                self.user = user
+
+                if let user {
+                    await self.loadProfile(for: user.uid)
+                } else {
+                    self.hasCompletedProfile = false
+                    self.smileName = ""
+                    self.country = ""
+                }
+
+                self.isLoading = false
+            }
+        }
+    }
+
+    deinit {
+        if let authListener {
+            Auth.auth().removeStateDidChangeListener(authListener)
+        }
+    }
+
+    func createAccount(
+        email: String,
+        password: String
+    ) async throws {
+        let result = try await Auth.auth().createUser(
+            withEmail: email,
+            password: password
+        )
+
+        user = result.user
+
+        // Email verification will be enforced in the next step.
+        try await result.user.sendEmailVerification()
+    }
+
+    func signIn(
+        email: String,
+        password: String
+    ) async throws {
+        let result = try await Auth.auth().signIn(
+            withEmail: email,
+            password: password
+        )
+
+        user = result.user
+    }
+
+    func resetPassword(email: String) async throws {
+        try await Auth.auth().sendPasswordReset(withEmail: email)
+    }
+
+    func loadProfile(for uid: String) async {
+        do {
+            let snapshot = try await db.collection("users").document(uid).getDocument()
+            let data = snapshot.data()
+
+            smileName = data?["smileName"] as? String ?? ""
+            country = data?["country"] as? String ?? ""
+            hasCompletedProfile = !smileName.isEmpty
+        } catch {
+            smileName = ""
+            country = ""
+            hasCompletedProfile = false
+        }
+    }
+
+    func saveProfile(smileName: String, country: String) async throws {
+        guard let user else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "No signed-in user was found."]
+            )
+        }
+
+        let cleanSmileName = smileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedSmileName = cleanSmileName.lowercased()
+
+        let duplicateQuery = db.collection("users")
+            .whereField("smileNameLowercase", isEqualTo: normalizedSmileName)
+            .limit(to: 1)
+
+        let duplicateSnapshot = try await duplicateQuery.getDocuments()
+
+        let nameBelongsToAnotherUser = duplicateSnapshot.documents.contains {
+            $0.documentID != user.uid
+        }
+
+        guard !nameBelongsToAnotherUser else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "That Smile Name is already taken."]
+            )
+        }
+
+        try await db.collection("users").document(user.uid).setData([
+            "email": user.email ?? "",
+            "smileName": cleanSmileName,
+            "smileNameLowercase": normalizedSmileName,
+            "country": country,
+            "createdAt": FieldValue.serverTimestamp()
+        ], merge: true)
+
+        self.smileName = cleanSmileName
+        self.country = country
+        hasCompletedProfile = true
+    }
+
+    func signOut() throws {
+        try Auth.auth().signOut()
+        user = nil
+        hasCompletedProfile = false
+        smileName = ""
+        country = ""
+    }
+}
+
+
+// MARK: - Authentication Gate
 
 struct ContentView: View {
+    @StateObject private var authManager = AuthManager()
+
+    var body: some View {
+        Group {
+            if authManager.isLoading {
+                ProgressView("Loading Smile Drop...")
+            } else if authManager.user != nil && !authManager.hasCompletedProfile {
+                SmileNameOnboardingView()
+                    .environmentObject(authManager)
+            } else if authManager.user != nil {
+                SmileDropMainView()
+                    .environmentObject(authManager)
+            } else {
+                AuthenticationView()
+                    .environmentObject(authManager)
+            }
+        }
+    }
+}
+
+
+
+
+// MARK: - Smile Name Onboarding
+
+struct SmileNameOnboardingView: View {
+    @EnvironmentObject private var authManager: AuthManager
+
+    @State private var smileName = ""
+    @State private var country = ""
+    @State private var isSaving = false
+    @State private var alertMessage = ""
+    @State private var showAlert = false
+
+    private let countries = [
+        "United States",
+        "Canada",
+        "United Kingdom",
+        "India",
+        "Bangladesh",
+        "Japan",
+        "Australia",
+        "Germany",
+        "France",
+        "Other"
+    ]
+
+    private var cleanedSmileName: String {
+        smileName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var isSmileNameValid: Bool {
+        let pattern = "^[A-Za-z0-9_]{3,20}$"
+        return cleanedSmileName.range(
+            of: pattern,
+            options: .regularExpression
+        ) != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    Text("💙")
+                        .font(.system(size: 72))
+
+                    Text("Choose your Smile Name")
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundColor(.navy)
+                        .multilineTextAlignment(.center)
+
+                    Text("""
+                    This is how other Smile Matches will know you.
+                    Your email and real name will remain private.
+                    """)
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.gray)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Smile Name")
+                            .font(.headline)
+                            .foregroundColor(.navy)
+
+                        TextField("Example: KindSoul", text: $smileName)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding()
+                            .background(Color.white)
+                            .cornerRadius(14)
+
+                        Text("Use 3–20 letters, numbers, or underscores. No spaces.")
+                            .font(.footnote)
+                            .foregroundColor(
+                                smileName.isEmpty || isSmileNameValid
+                                ? .gray
+                                : .red
+                            )
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Country")
+                            .font(.headline)
+                            .foregroundColor(.navy)
+
+                        Picker("Select your country", selection: $country) {
+                            Text("Select your country")
+                                .tag("")
+
+                            ForEach(countries, id: \.self) { countryName in
+                                Text(countryName)
+                                    .tag(countryName)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(14)
+                    }
+
+                    Button {
+                        saveProfile()
+                    } label: {
+                        Group {
+                            if isSaving {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Text("Continue")
+                                    .font(.headline)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                    }
+                    .background(
+                        isSmileNameValid && !country.isEmpty
+                        ? Color.blue
+                        : Color.gray.opacity(0.4)
+                    )
+                    .foregroundColor(.white)
+                    .cornerRadius(14)
+                    .disabled(
+                        !isSmileNameValid ||
+                        country.isEmpty ||
+                        isSaving
+                    )
+
+                    Button("Sign Out") {
+                        try? authManager.signOut()
+                    }
+                    .foregroundColor(.gray)
+                }
+                .padding(28)
+            }
+            .background(Color.blue.opacity(0.06))
+            .alert("Smile Drop", isPresented: $showAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(alertMessage)
+            }
+        }
+    }
+
+    private func saveProfile() {
+        guard isSmileNameValid else {
+            showError("Choose a Smile Name with 3–20 letters, numbers, or underscores.")
+            return
+        }
+
+        guard !country.isEmpty else {
+            showError("Please select your country.")
+            return
+        }
+
+        isSaving = true
+
+        Task {
+            do {
+                try await authManager.saveProfile(
+                    smileName: cleanedSmileName,
+                    country: country
+                )
+            } catch {
+                showError(error.localizedDescription)
+            }
+
+            isSaving = false
+        }
+    }
+
+    private func showError(_ message: String) {
+        alertMessage = message
+        showAlert = true
+    }
+}
+
+
+// MARK: SMILEDROPMAINVIEW
+
+//struct ContentView: View {//replacing the nae with mainview name
+struct SmileDropMainView: View {
     
     @State private var miraMessageUnread = false
     @State private var miraMessageSaved = false
@@ -43,7 +388,7 @@ struct ContentView: View {
                     Text("My Smiles")
                 }
 
-            Text("Profile")
+            ProfileView()
                 .tabItem {
                     Image(systemName: "person")
                     Text("Profile")
@@ -51,7 +396,272 @@ struct ContentView: View {
         } // close TabView
         .tint(.blue)
     } //Close body
-}// close ContentView
+}// close Old ContentView
+
+
+// MARK: - Login and Registration
+
+struct AuthenticationView: View {
+    @EnvironmentObject private var authManager: AuthManager
+
+    @State private var email = ""
+    @State private var password = ""
+    @State private var confirmPassword = ""
+
+    @State private var isCreatingAccount = false
+    @State private var isWorking = false
+
+    @State private var message = ""
+    @State private var showMessage = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                Spacer(minLength: 50)
+
+                Text("💙")
+                    .font(.system(size: 72))
+
+                Text("Smile Drop")
+                    .font(.system(
+                        size: 38,
+                        weight: .bold,
+                        design: .rounded
+                    ))
+                    .foregroundColor(.blue)
+
+                Text(
+                    isCreatingAccount
+                    ? "Create your safe space"
+                    : "Welcome back"
+                )
+                .font(.title2.bold())
+                .foregroundColor(.navy)
+
+                Text(
+                    isCreatingAccount
+                    ? "Your private login information will never be shown to other users."
+                    : "Sign in to continue spreading kindness."
+                )
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+                .padding(.horizontal)
+
+                VStack(spacing: 16) {
+                    TextField("Email address", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(14)
+
+                    SecureField("Password", text: $password)
+                        .textContentType(
+                            isCreatingAccount
+                            ? .newPassword
+                            : .password
+                        )
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(14)
+
+                    if isCreatingAccount {
+                        SecureField(
+                            "Confirm password",
+                            text: $confirmPassword
+                        )
+                        .textContentType(.newPassword)
+                        .padding()
+                        .background(Color.white)
+                        .cornerRadius(14)
+                    }
+                }
+
+                Button {
+                    authenticate()
+                } label: {
+                    Group {
+                        if isWorking {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Text(
+                                isCreatingAccount
+                                ? "Create Account"
+                                : "Sign In"
+                            )
+                            .font(.headline)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                }
+                .background(Color.blue)
+                .foregroundColor(.white)
+                .cornerRadius(14)
+                .disabled(isWorking)
+
+                if !isCreatingAccount {
+                    Button("Forgot Password?") {
+                        resetPassword()
+                    }
+                    .foregroundColor(.blue)
+                    .disabled(isWorking)
+                }
+
+                Button {
+                    isCreatingAccount.toggle()
+                    password = ""
+                    confirmPassword = ""
+                } label: {
+                    Text(
+                        isCreatingAccount
+                        ? "Already have an account? Sign In"
+                        : "New to Smile Drop? Create Account"
+                    )
+                    .font(.headline)
+                }
+                .foregroundColor(.navy)
+
+                Text("""
+                Your email remains private. You will choose whether \
+                other users see a first name, Smile Name, or an \
+                anonymous identity.
+                """)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+                .padding(.top)
+            }
+            .padding(28)
+        }
+        .background(Color.blue.opacity(0.06))
+        .alert("Smile Drop", isPresented: $showMessage) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(message)
+        }
+    }
+
+    private func authenticate() {
+        let cleanEmail = email.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
+        guard !cleanEmail.isEmpty, !password.isEmpty else {
+            showAlert("Please enter your email and password.")
+            return
+        }
+
+        if isCreatingAccount {
+            guard password.count >= 6 else {
+                showAlert(
+                    "Your password must contain at least 6 characters."
+                )
+                return
+            }
+
+            guard password == confirmPassword else {
+                showAlert("The passwords do not match.")
+                return
+            }
+        }
+
+        isWorking = true
+
+        Task {
+            do {
+                if isCreatingAccount {
+                    try await authManager.createAccount(
+                        email: cleanEmail,
+                        password: password
+                    )
+                } else {
+                    try await authManager.signIn(
+                        email: cleanEmail,
+                        password: password
+                    )
+                }
+            } catch {
+                showAlert(readableMessage(for: error))
+            }
+
+            isWorking = false
+        }
+    }
+
+    private func resetPassword() {
+        let cleanEmail = email.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
+        guard !cleanEmail.isEmpty else {
+            showAlert("Enter your email address first.")
+            return
+        }
+
+        isWorking = true
+
+        Task {
+            do {
+                try await authManager.resetPassword(email: cleanEmail)
+
+                showAlert(
+                    "A password reset email was sent to \(cleanEmail)."
+                )
+            } catch {
+                showAlert(readableMessage(for: error))
+            }
+
+            isWorking = false
+        }
+    }
+
+    private func showAlert(_ text: String) {
+        message = text
+        showMessage = true
+    }
+
+    private func readableMessage(for error: Error) -> String {
+        let nsError = error as NSError
+
+        guard let code = AuthErrorCode(
+            rawValue: nsError.code
+        ) else {
+            return error.localizedDescription
+        }
+
+        switch code {
+        case .invalidEmail:
+            return "Please enter a valid email address."
+
+        case .emailAlreadyInUse:
+            return "An account already exists with this email."
+
+        case .weakPassword:
+            return "Please choose a stronger password."
+
+        case .wrongPassword, .invalidCredential:
+            return "The email or password is incorrect."
+
+        case .userNotFound:
+            return "No account was found with this email."
+
+        case .networkError:
+            return "Please check your internet connection."
+
+        case .tooManyRequests:
+            return "Too many attempts. Please wait and try again."
+
+        default:
+            return error.localizedDescription
+        }
+    }
+}
+
+
+
 
 // MARK: - REPLACE ALL SHEETS WITH A SINGLE ACTIVE SHEET
 
@@ -105,7 +715,7 @@ struct HomeView: View {
                     .padding(.top, 20)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Good morning,\nAlex! 💙")
+                    Text("Good morning! 💙")
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .foregroundColor(.navy)
 
@@ -843,9 +1453,9 @@ struct MiraMessageView: View {
             .padding()
             
         }
-        .onAppear {
-            messageUnread = false
-        }
+//        .onAppear {
+//            messageUnread = false
+//        } //closing this to confirm that a message is read only when opened.
     }
 }
 
@@ -916,6 +1526,104 @@ struct InboxView: View {
                     .presentationDetents([.medium])
             }
         }
+    }
+}
+
+
+
+// MARK: - Profile
+
+struct ProfileView: View {
+    @EnvironmentObject private var authManager: AuthManager
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 22) {
+                    Text("💙")
+                        .font(.system(size: 70))
+                        .padding(.top, 20)
+
+                    Text(authManager.smileName)
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .foregroundColor(.navy)
+
+                    Text(authManager.country)
+                        .foregroundColor(.gray)
+
+                    VStack(spacing: 0) {
+                        profileRow(
+                            icon: "person.crop.circle",
+                            title: "Smile Name",
+                            value: authManager.smileName
+                        )
+
+                        Divider()
+
+                        profileRow(
+                            icon: "globe",
+                            title: "Country",
+                            value: authManager.country
+                        )
+
+                        Divider()
+
+                        profileRow(
+                            icon: "envelope",
+                            title: "Private email",
+                            value: authManager.user?.email ?? ""
+                        )
+                    }
+                    .background(Color.white)
+                    .cornerRadius(18)
+                    .shadow(color: .blue.opacity(0.08), radius: 10)
+
+                    Text("Your email is private and is not shown to other users.")
+                        .font(.footnote)
+                        .foregroundColor(.gray)
+                        .multilineTextAlignment(.center)
+
+                    Button(role: .destructive) {
+                        try? authManager.signOut()
+                    } label: {
+                        Text("Sign Out")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                    }
+                    .background(Color.red.opacity(0.1))
+                    .cornerRadius(14)
+                }
+                .padding()
+            }
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("Profile")
+        }
+    }
+
+    private func profileRow(
+        icon: String,
+        title: String,
+        value: String
+    ) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .foregroundColor(.blue)
+                .frame(width: 26)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.caption)
+                    .foregroundColor(.gray)
+
+                Text(value)
+                    .font(.headline)
+                    .foregroundColor(.navy)
+            }
+
+            Spacer()
+        }
+        .padding()
     }
 }
 
