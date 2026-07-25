@@ -453,7 +453,8 @@ struct AuthenticationView: View {
                         .keyboardType(.emailAddress)
                         .autocorrectionDisabled()
                         .padding()
-                        .background(Color.white)
+//                        .background(Color.white)
+                        .background(.ultraThinMaterial) //chnaging the placeholder background color from white to thinkMaterial
                         .cornerRadius(14)
 
                     SecureField("Password", text: $password)
@@ -463,7 +464,8 @@ struct AuthenticationView: View {
                             : .password
                         )
                         .padding()
-                        .background(Color.white)
+//                        .background(Color.white)
+                        .background(.ultraThinMaterial) //chnaging the placeholder background color from white to thinkMaterial
                         .cornerRadius(14)
 
                     if isCreatingAccount {
@@ -473,7 +475,8 @@ struct AuthenticationView: View {
                         )
                         .textContentType(.newPassword)
                         .padding()
-                        .background(Color.white)
+//                        .background(Color.white)
+                        .background(.ultraThinMaterial) //chnaging the placeholder background color from white to thinkMaterial
                         .cornerRadius(14)
                     }
                 }
