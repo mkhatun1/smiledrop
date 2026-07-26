@@ -231,7 +231,8 @@ struct SmileNameOnboardingView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .padding()
-                            .background(Color.white)
+//                            .background(Color.white)
+                            .background(.ultraThinMaterial) //update all placeholder from white to thinMaterial
                             .cornerRadius(14)
 
                         Text("Use 3–20 letters, numbers, or underscores. No spaces.")
@@ -260,7 +261,8 @@ struct SmileNameOnboardingView: View {
                         .pickerStyle(.menu)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .background(Color.white)
+//                        .background(Color.white)
+                        .background(.ultraThinMaterial) //update all placeholder from white to thinMaterial
                         .cornerRadius(14)
                     }
 
@@ -342,9 +344,6 @@ struct SmileNameOnboardingView: View {
 }
 
 
-// MARK: SMILEDROPMAINVIEW
-
-//struct ContentView: View {//replacing the nae with mainview name
 struct SmileDropMainView: View {
     
     @State private var miraMessageUnread = false
@@ -454,7 +453,7 @@ struct AuthenticationView: View {
                         .autocorrectionDisabled()
                         .padding()
 //                        .background(Color.white)
-                        .background(.ultraThinMaterial) //chnaging the placeholder background color from white to thinkMaterial
+                        .background(.ultraThinMaterial) //update all placeholder from white to thinMaterial
                         .cornerRadius(14)
 
                     SecureField("Password", text: $password)
@@ -465,7 +464,7 @@ struct AuthenticationView: View {
                         )
                         .padding()
 //                        .background(Color.white)
-                        .background(.ultraThinMaterial) //chnaging the placeholder background color from white to thinkMaterial
+                        .background(.ultraThinMaterial) //update all placeholder from white to thinMaterial
                         .cornerRadius(14)
 
                     if isCreatingAccount {
@@ -476,7 +475,7 @@ struct AuthenticationView: View {
                         .textContentType(.newPassword)
                         .padding()
 //                        .background(Color.white)
-                        .background(.ultraThinMaterial) //chnaging the placeholder background color from white to thinkMaterial
+                        .background(.ultraThinMaterial) //update all placeholder from white to thinMaterial
                         .cornerRadius(14)
                     }
                 }
@@ -1664,7 +1663,8 @@ struct ProfileView: View {
                             value: authManager.user?.email ?? ""
                         )
                     }
-                    .background(Color.white)
+//                    .background(Color.white)
+                    .background(.ultraThinMaterial) //updating the backgroundcolor to be adjustable
                     .cornerRadius(18)
                     .shadow(color: .blue.opacity(0.08), radius: 10)
 
@@ -1721,10 +1721,21 @@ struct ProfileView: View {
 // MARK: - Colors
 
 extension Color {
+    /// Dark navy in Light Mode and high-contrast white in Dark Mode.
+    /// Every view already using `.foregroundColor(.navy)` will adapt automatically.
     static let navy = Color(
-        red: 0.03,
-        green: 0.11,
-        blue: 0.32
+        uiColor: UIColor { traits in
+            if traits.userInterfaceStyle == .dark {
+                return UIColor.white
+            } else {
+                return UIColor(
+                    red: 0.03,
+                    green: 0.11,
+                    blue: 0.32,
+                    alpha: 1.0
+                )
+            }
+        }
     )
 }
 
