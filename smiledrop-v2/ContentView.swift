@@ -1076,25 +1076,36 @@ struct HappyView: View {
 // MARK: SMILEDROP VIEW
 struct SendSmileDropView: View {
     @Environment(\.dismiss) private var dismiss
-
-    let onFinished: () -> Void
-
+    @EnvironmentObject private var authManager: AuthManager
+    
+    private let db = Firestore.firestore()
+    
+    let onFinished: () -> Void //not seeing in updated version
+    
     @State private var isFindingRecipient = false
     @State private var recipientFound = false
     @State private var smileDropSent = false
     @State private var selectedMessage: String?
-
+    
+    @State private var requestDocumentID: String?
+    @State private var recipientID = ""
+    @State private var recipientSmileName = ""
+    @State private var recipientCountry = ""
+    
+    @State private var errorMessage = ""
+    @State private var showError = false
+    
     private let messageOptions = [
         "You are stronger than you realize. Keep going! 💙",
         "I hope something wonderful finds you today. 😊",
         "Take things one step at a time. You’ve got this! ✨",
         "Someone out here believes in you. 🌎"
     ]
-
+    
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-
+                
                 if smileDropSent {
                     sentConfirmation
                 } else if recipientFound {
@@ -1104,28 +1115,35 @@ struct SendSmileDropView: View {
                 } else {
                     introduction
                 }
-            }
+            } // <-close Vstack
             .padding(24)
+        } // <-close ScrollView
+        .alert("Smile Drop", isPresented: $showError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage)
         }
-    }
-
+    }//<- close body
+    
     private var introduction: some View {
         VStack(spacing: 22) {
             Text("💙")
                 .font(.system(size: 70))
-
+            
             Text("Share your happiness")
                 .font(.title.bold())
                 .foregroundColor(.navy)
-
+            
             Text("""
             We'll find someone who recently asked for a little kindness.
             """)
             .multilineTextAlignment(.center)
             .foregroundColor(.gray)
-
+            
             Button("Find Someone") {
-                findRecipient()
+                Task {
+                    await findRecipient()
+                }
             }
             .font(.headline)
             .frame(maxWidth: .infinity)
@@ -1133,56 +1151,65 @@ struct SendSmileDropView: View {
             .background(Color.blue)
             .foregroundColor(.white)
             .cornerRadius(14)
-
+            
             Button("Maybe Later") {
                 dismiss()
             }
             .foregroundColor(.gray)
         }
     }
-
+    
     private var findingRecipient: some View {
         VStack(spacing: 22) {
             ProgressView()
                 .scaleEffect(1.5)
                 .padding()
-
+            
             Text("Finding someone who could use a Smile Drop...")
                 .font(.title2.bold())
                 .foregroundColor(.navy)
                 .multilineTextAlignment(.center)
-
+            
             Text("We're looking for someone who requested encouragement.")
                 .multilineTextAlignment(.center)
                 .foregroundColor(.gray)
-
+            
             Button("Cancel") {
                 isFindingRecipient = false
             }
             .foregroundColor(.red)
         }
     }
-
+    
+    private var recipientDescription: String {
+        if recipientCountry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "\(recipientSmileName) requested a Smile Drop."
+        }
+        
+        return "\(recipientSmileName) from \(recipientCountry) requested a Smile Drop."
+    }
+    
     private var recipientAndMessageSelection: some View {
         VStack(spacing: 20) {
             Text("🌎")
                 .font(.system(size: 60))
-
+            
             Text("Someone is waiting for kindness")
                 .font(.title2.bold())
                 .foregroundColor(.navy)
                 .multilineTextAlignment(.center)
-
-            Text("Alex from Canada 🇨🇦 requested a Smile Drop.")
+            
+            //            Text("Alex from Canada 🇨🇦 requested a Smile Drop.")
+            Text(recipientDescription) //replacing the hardcoded text
                 .font(.headline)
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
-
+            
             Text("Choose a message")
                 .font(.headline)
                 .foregroundColor(.navy)
                 .frame(maxWidth: .infinity, alignment: .leading)
-
+            
             ForEach(messageOptions, id: \.self) { message in
                 Button {
                     selectedMessage = message
@@ -1191,9 +1218,9 @@ struct SendSmileDropView: View {
                         Text(message)
                             .multilineTextAlignment(.leading)
                             .foregroundColor(.navy)
-
+                        
                         Spacer()
-
+                        
                         Image(
                             systemName: selectedMessage == message
                             ? "checkmark.circle.fill"
@@ -1207,9 +1234,11 @@ struct SendSmileDropView: View {
                 }
                 .buttonStyle(.plain)
             }
-
+            
             Button("Send Smile Drop") {
-                smileDropSent = true
+                Task {
+                    await sendSmileDrop()
+                }
             }
             .font(.headline)
             .frame(maxWidth: .infinity)
@@ -1224,21 +1253,21 @@ struct SendSmileDropView: View {
             .disabled(selectedMessage == nil)
         }
     }
-
+    
     private var sentConfirmation: some View {
         VStack(spacing: 24) {
             Text("💙")
                 .font(.system(size: 72))
-
+            
             Text("Your Smile Drop was sent!")
                 .font(.title.bold())
                 .foregroundColor(.navy)
                 .multilineTextAlignment(.center)
-
-            Text("Your kindness is now on its way to Alex.")
+            
+            Text("Your kindness is now on its way to \(recipientSmileName).")
                 .multilineTextAlignment(.center)
                 .foregroundColor(.gray)
-
+            
             Button("Done") {
                 dismiss()
                 onFinished()
@@ -1251,16 +1280,151 @@ struct SendSmileDropView: View {
             .cornerRadius(14)
         }
     }
-
-    private func findRecipient() {
+    
+    @MainActor
+    private func findRecipient() async {
+        guard let currentUserID = authManager.user?.uid else {
+            showErrorMessage("Please sign in again.")
+            return
+        }
+        
         isFindingRecipient = true
-
-        // Temporary simulated matching.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        recipientFound = false
+        selectedMessage = nil
+        
+        do {
+            let snapshot = try await db.collection("smileRequests")
+                .whereField("status", isEqualTo: "waiting")
+                .limit(to: 25)
+                .getDocuments()
+            
+            guard let request = snapshot.documents.first(where: { document in
+                let requesterID =
+                document.data()["requesterID"] as? String ?? ""
+                
+                return !requesterID.isEmpty &&
+                requesterID != currentUserID
+            }) else {
+                isFindingRecipient = false
+                showErrorMessage(
+                    "No one is waiting right now. Please try again later."
+                )
+                return
+            }
+            
+            let data = request.data()
+            
+            requestDocumentID = request.documentID
+            
+            recipientID =
+            data["requesterID"] as? String ?? ""
+            
+            recipientSmileName =
+            data["requesterSmileName"] as? String
+            ?? "A Smile Drop user"
+            
+            recipientCountry =
+            data["requesterCountry"] as? String ?? ""
+            
             isFindingRecipient = false
             recipientFound = true
+            
+        } catch {
+            isFindingRecipient = false
+            showErrorMessage(error.localizedDescription)
         }
     }
+    
+    
+    @MainActor
+    private func sendSmileDrop() async {
+        guard let sender = authManager.user else {
+            showErrorMessage("Please sign in again.")
+            return
+        }
+
+        guard let requestDocumentID else {
+            showErrorMessage(
+                "The Smile Request could not be found. Please search again."
+            )
+            return
+        }
+
+        guard let selectedMessage else {
+            showErrorMessage("Please choose a message.")
+            return
+        }
+
+        guard !recipientID.isEmpty else {
+            showErrorMessage(
+                "The recipient could not be found. Please search again."
+            )
+            return
+        }
+
+        do {
+            let requestReference = db
+                .collection("smileRequests")
+                .document(requestDocumentID)
+
+            let latestRequest =
+                try await requestReference.getDocument()
+
+            let latestStatus =
+                latestRequest.data()?["status"] as? String
+
+            guard latestRequest.exists,
+                  latestStatus == "waiting" else {
+
+                recipientFound = false
+                self.requestDocumentID = nil
+
+                showErrorMessage(
+                    "Someone else already answered this request. Please find another person."
+                )
+                return
+            }
+
+            let smileDropReference = db
+                .collection("smileDrops")
+                .document()
+
+            let batch = db.batch()
+
+            batch.setData([
+                "requestID": requestDocumentID,
+                "senderID": sender.uid,
+                "senderSmileName": authManager.smileName,
+                "senderCountry": authManager.country,
+                "recipientID": recipientID,
+                "recipientSmileName": recipientSmileName,
+                "message": selectedMessage,
+                "isRead": false,
+                "createdAt": FieldValue.serverTimestamp()
+            ], forDocument: smileDropReference)
+
+            batch.updateData([
+                "status": "matched",
+                "matchedBy": sender.uid,
+                "smileDropID": smileDropReference.documentID,
+                "matchedAt": FieldValue.serverTimestamp()
+            ], forDocument: requestReference)
+
+            try await batch.commit()
+
+            smileDropSent = true
+
+        } catch {
+            showErrorMessage(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private func showErrorMessage(_ message: String) {
+        errorMessage = message
+        showError = true
+    }
+
 }
 
 
