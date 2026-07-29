@@ -141,10 +141,122 @@ final class AuthManager: ObservableObject {
 }
 
 
+// MARK: INBOXVIEW MANAGER
+
+@MainActor
+final class InboxManager: ObservableObject {
+    @Published var messages: [SmileDropMessage] = []
+    @Published var isLoading = true
+    @Published var errorMessage: String?
+    
+    var unreadCount: Int {
+        messages.filter { !$0.isRead }.count
+    }
+
+    private let db = Firestore.firestore()
+    private var listener: ListenerRegistration?
+
+    func startListening(for recipientID: String) {
+        stopListening()
+
+        isLoading = true
+        errorMessage = nil
+
+        print("Inbox is listening for recipientID: \(recipientID)")
+
+        listener = db.collection("smileDrops")
+            .whereField("recipientID", isEqualTo: recipientID)
+            .addSnapshotListener { [weak self] snapshot, error in
+                guard let self else { return }
+
+                Task { @MainActor in
+                    self.isLoading = false
+
+                    if let error {
+                        self.errorMessage = error.localizedDescription
+                        print("Inbox listener error: \(error.localizedDescription)")
+                        return
+                    }
+
+                    guard let documents = snapshot?.documents else {
+                        self.messages = []
+                        return
+                    }
+
+                    self.messages = documents.compactMap { document in
+                        let data = document.data()
+
+                        guard
+                            let senderID = data["senderID"] as? String,
+                            let senderSmileName = data["senderSmileName"] as? String,
+                            let message = data["message"] as? String
+                        else {
+                            print(
+                                "Smile Drop has missing fields:",
+                                document.documentID,
+                                data
+                            )
+                            return nil
+                        }
+
+                        let timestamp = data["createdAt"] as? Timestamp
+
+                        return SmileDropMessage(
+                            id: document.documentID,
+                            senderID: senderID,
+                            senderSmileName: senderSmileName,
+                            senderCountry: data["senderCountry"] as? String ?? "",
+                            message: message,
+                            requestID: data["requestID"] as? String ?? "",
+                            isRead: data["isRead"] as? Bool ?? false,
+                            createdAt: timestamp?.dateValue()
+                        )
+                    }
+                    .sorted {
+                        ($0.createdAt ?? .distantPast) >
+                        ($1.createdAt ?? .distantPast)
+                    }
+
+                    print("Inbox found \(self.messages.count) Smile Drops")
+                }
+            }
+    }
+
+    func markAsRead(_ message: SmileDropMessage) async {
+        guard !message.isRead else { return }
+
+        do {
+            try await db.collection("smileDrops")
+                .document(message.id)
+                .updateData([
+                    "isRead": true
+                ])
+
+            print("Smile Drop marked as read: \(message.id)")
+        } catch {
+            errorMessage = error.localizedDescription
+            print("Mark-as-read error: \(error.localizedDescription)")
+        }
+    }
+
+    func stopListening() {
+        listener?.remove()
+        listener = nil
+    }
+
+    deinit {
+        listener?.remove()
+    }
+}
+
+
+
 // MARK: - Authentication Gate
 
 struct ContentView: View {
     @StateObject private var authManager = AuthManager()
+    @StateObject private var inboxManager = InboxManager()
+    @StateObject private var requestManager = SmileRequestManager()
 
     var body: some View {
         Group {
@@ -344,58 +456,121 @@ struct SmileNameOnboardingView: View {
 }
 
 
+
+// MARK: SMILEDROPMAIN VIEW
+
 struct SmileDropMainView: View {
-    
-    @State private var miraMessageUnread = false
-    @State private var miraMessageSaved = false
-    @State private var appreciationSent = false
-    
+
+    @EnvironmentObject private var authManager: AuthManager
+
+    @StateObject private var smileRequestManager =
+        SmileRequestManager()
+
+    @StateObject private var inboxManager =
+        InboxManager()
 
     var body: some View {
         TabView {
-            HomeView(
-                miraMessageSaved: $miraMessageSaved,
-                miraMessageUnread: $miraMessageUnread,
-                appreciationSent: $appreciationSent
-            )
-                .tabItem {
-                    Image(systemName: "house.fill")
-                    Text("Home")
-                }
-
-            Text("Send Kindness")
-                .tabItem {
-                    Image(systemName: "paperplane")
-                    Text("Send Kindness")
-                }
-
-            InboxView(
-                miraMessageSaved: $miraMessageSaved,
-                miraMessageUnread: $miraMessageUnread,
-                appreciationSent: $appreciationSent
-            )
-                .tabItem {
-                    Image(systemName: "envelope")
-                    Text("Inbox")
-                }
-            .badge(miraMessageUnread ? 1 : 0)
-            
-
-            Text("My Smiles")
-                .tabItem {
-                    Image(systemName: "heart")
-                    Text("My Smiles")
-                }
-
-            ProfileView()
-                .tabItem {
-                    Image(systemName: "person")
-                    Text("Profile")
-                }
-        } // close TabView
+            homeTab
+            sendKindnessTab
+            inboxTab
+            mySmilesTab
+            profileTab
+        }
+        
+//        TabView {
+//            Tab("Home", systemImage: "house.fill") {
+//                HomeView(
+//                    smileRequestManager: smileRequestManager
+//                )
+//            }
+//
+//            Tab("Send Kindness", systemImage: "paperplane") {
+//                Text("Send Kindness")
+//            }
+//
+//            Tab(
+//                "Inbox",
+//                systemImage: inboxManager.unreadCount > 0
+//                    ? "envelope.fill"
+//                    : "envelope"
+//            ) {
+//                InboxView(
+//                    inboxManager: inboxManager
+//                )
+//            }
+//            .badge(inboxManager.unreadCount)
+//
+//            Tab("My Smiles", systemImage: "heart") {
+//                Text("My Smiles")
+//            }
+//
+//            Tab("Profile", systemImage: "person") {
+//                ProfileView()
+//            }
+//        }// close TabView
         .tint(.blue)
-    } //Close body
-}// close Old ContentView
+        
+        // add Firestore listner
+        .task(id: authManager.user?.uid) {
+            guard let userID = authManager.user?.uid else {
+                smileRequestManager.stopListening()
+                inboxManager.stopListening()
+                return
+            }
+
+            smileRequestManager.startListening(for: userID)
+            inboxManager.startListening(for: userID)
+        }
+    }//Close body
+    
+    private var homeTab: some View {
+        HomeView(
+            smileRequestManager: smileRequestManager
+        )
+        .tabItem {
+            Label("Home", systemImage: "house.fill")
+        }
+    }
+
+    private var sendKindnessTab: some View {
+        Text("Send Kindness")
+            .tabItem {
+                Label("Send Kindness", systemImage: "paperplane")
+            }
+    }
+
+    private var inboxTab: some View {
+        InboxView(
+            inboxManager: inboxManager
+        )
+        .tabItem {
+            Label(
+                "Inbox",
+                systemImage: inboxManager.unreadCount > 0
+                    ? "envelope.fill"
+                    : "envelope"
+            )
+        }
+        .badge(inboxManager.unreadCount)
+    }
+
+    private var mySmilesTab: some View {
+        Text("My Smiles")
+            .tabItem {
+                Label("My Smiles", systemImage: "heart")
+            }
+    }
+
+    private var profileTab: some View {
+        ProfileView()
+            .tabItem {
+                Label("Profile", systemImage: "person")
+            }
+    }
+}// close old ContentView->new SmileDropMainView
+    
+
 
 
 // MARK: - Login and Registration
@@ -668,15 +843,15 @@ struct AuthenticationView: View {
 // MARK: - REPLACE ALL SHEETS WITH A SINGLE ACTIVE SHEET
 
 enum ActiveSheet: Identifiable {
-    case miraMessage
+//    case miraMessage
     case happy
     case unsure
     case sendSmileDrop
     
     var id: String {
         switch self {
-        case .miraMessage:
-            return "miraMessage"
+//        case .miraMessage:
+//            return "miraMessage"
         case .happy:
             return "happy"
         case .unsure:
@@ -692,26 +867,15 @@ enum ActiveSheet: Identifiable {
 
 struct HomeView: View {
     @EnvironmentObject private var authManager: AuthManager
-
-    @Binding var miraMessageSaved: Bool
-    @Binding var miraMessageUnread: Bool
-    @Binding var appreciationSent: Bool
+    @ObservedObject var smileRequestManager: SmileRequestManager
 
     private let db = Firestore.firestore()
 
     @State private var selectedFeeling: String?
     @State private var showSmileMatchPrompt = false
-    @State private var isFindingMatch = false
-    @State private var matchFound = false
-    @State private var matchSearchTask: Task<Void, Never>?
-    @State private var activeSmileRequestID: String?
     @State private var requestErrorMessage = ""
-    @State private var showRequestError = false
-    
-//    @State private var showMessage = false
-//    @State private var showHappyPopup = false
-//    @State private var showUnsurePopup = false
-    @State private var activeSheet: ActiveSheet?// replacing above 3 sheets with this single sheet
+    @State private var isShowingRequestError = false
+    @State private var activeSheet: ActiveSheet?// replacing multiple sheets with a single sheet
 
     var body: some View {
         ScrollView {
@@ -742,21 +906,8 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, 28)
 
-                if matchFound {
-                    MatchFoundCard(
-                        openAction: {
-                            miraMessageUnread = false      // Remove red badge
-                            matchFound = false             // Remove "We found your Smile Match" card
-                            selectedFeeling = nil          // Reset Home screen
-//                            showMessage = true             // Open Mira's message
-                            activeSheet = .miraMessage
-                        },
-                        laterAction: {
-                            matchFound = false
-                            selectedFeeling = nil
-                        }
-                    )
-                } else if isFindingMatch {
+                // replacing old mira message match found loop with smile request manager loop StatusCard
+                if smileRequestManager.activeRequest != nil {
                     FindingStatusCard {
                         cancelMatchSearch()
                     }
@@ -810,12 +961,12 @@ struct HomeView: View {
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
 
-            case .miraMessage:
-                MiraMessageView(
-                    appreciationSent: $appreciationSent,
-                    messageUnread: $miraMessageUnread
-                )
-                .presentationDetents([.medium])
+//            case .miraMessage:
+//                MiraMessageView(
+//                    appreciationSent: $appreciationSent,
+//                    messageUnread: $miraMessageUnread
+//                )
+//                .presentationDetents([.medium])
 
             case .happy:
                 HappyView {
@@ -840,73 +991,60 @@ struct HomeView: View {
                 .presentationDetents([.large])
             }
         }//close sheet
-        .alert("Smile Drop", isPresented: $showRequestError) {
+        .alert("Smile Drop", isPresented: $isShowingRequestError) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(requestErrorMessage)
         }
-        .task {
-            await restoreExistingSmileRequest()
-        }
-        .onDisappear {
-            matchSearchTask?.cancel()
-        }
     }//close body
 
+    //Updated matchsearch func. replace old MiraMessage part with SmileRequestManager
     private func beginMatchSearch() {
         guard let user = authManager.user else {
-            showRequestError("Please sign in again before requesting a Smile Match.")
+            showRequestError(
+                "Please sign in again before requesting a Smile Match."
+            )
             return
         }
 
-        matchSearchTask?.cancel()
-        isFindingMatch = true
-        matchFound = false
+        guard smileRequestManager.activeRequest == nil else {
+            showRequestError(
+                "You already have an active Smile Match request."
+            )
+            return
+        }
 
-        matchSearchTask = Task {
+        let feeling = selectedFeeling ?? "low"
+
+        Task {
             do {
-                let document = try await db.collection("smileRequests").addDocument(data: [
+                try await db.collection("smileRequests").addDocument(data: [
                     "requesterID": user.uid,
                     "requesterSmileName": authManager.smileName,
                     "requesterCountry": authManager.country,
-                    "feeling": selectedFeeling ?? "low",
+                    "feeling": feeling,
                     "status": "waiting",
                     "createdAt": FieldValue.serverTimestamp()
                 ])
 
-                guard !Task.isCancelled else {
-                    try? await document.delete()
-                    return
-                }
-
-                await MainActor.run {
-                    activeSmileRequestID = document.documentID
-                    isFindingMatch = true
-                    matchFound = false
-                    matchSearchTask = nil
-                }
+                /*
+                 SmileRequestManager is already listening to Firestore.
+                 It will automatically detect the new waiting request
+                 and show FindingStatusCard.
+                 */
             } catch {
                 await MainActor.run {
-                    isFindingMatch = false
                     selectedFeeling = nil
-                    matchSearchTask = nil
                     showRequestError(error.localizedDescription)
                 }
             }
         }
     }
 
+    //Updated cancelMatchsearch with smilerequestManager
     private func cancelMatchSearch() {
-        matchSearchTask?.cancel()
-        matchSearchTask = nil
-
-        let requestID = activeSmileRequestID
-        activeSmileRequestID = nil
-        isFindingMatch = false
-        matchFound = false
-        selectedFeeling = nil
-
-        guard let requestID else {
+        guard let requestID = smileRequestManager.activeRequest?.id else {
+            selectedFeeling = nil
             return
         }
 
@@ -915,6 +1053,15 @@ struct HomeView: View {
                 try await db.collection("smileRequests")
                     .document(requestID)
                     .delete()
+
+                await MainActor.run {
+                    selectedFeeling = nil
+                }
+
+                /*
+                 SmileRequestManager will detect that the request
+                 was deleted and set activeRequest to nil.
+                 */
             } catch {
                 await MainActor.run {
                     showRequestError(error.localizedDescription)
@@ -923,39 +1070,9 @@ struct HomeView: View {
         }
     }
 
-    private func restoreExistingSmileRequest() async {
-        guard let user = authManager.user else {
-            return
-        }
-
-        do {
-            let snapshot = try await db.collection("smileRequests")
-                .whereField("requesterID", isEqualTo: user.uid)
-                .limit(to: 10)
-                .getDocuments()
-
-            guard let existingRequest = snapshot.documents.first(where: {
-                ($0.data()["status"] as? String) == "waiting"
-            }) else {
-                return
-            }
-
-            await MainActor.run {
-                activeSmileRequestID = existingRequest.documentID
-                selectedFeeling = existingRequest.data()["feeling"] as? String ?? "low"
-                isFindingMatch = true
-                matchFound = false
-            }
-        } catch {
-            await MainActor.run {
-                showRequestError(error.localizedDescription)
-            }
-        }
-    }
-
     private func showRequestError(_ message: String) {
         requestErrorMessage = message
-        showRequestError = true
+        isShowingRequestError = true
     }
 }//close HomeView
 
@@ -1071,6 +1188,90 @@ struct HappyView: View {
         .padding()
     }//<-close body
 }// <- close HappyView
+
+// MARK: - Smile Request Model
+
+struct SmileRequest: Identifiable {
+    let id: String
+    let feeling: String
+    let status: String
+    let createdAt: Date?
+}
+
+
+// MARK: - Smile Request Manager
+
+@MainActor
+final class SmileRequestManager: ObservableObject {
+    @Published var activeRequest: SmileRequest?
+    @Published var isLoading = true
+    @Published var errorMessage: String?
+
+    private let db = Firestore.firestore()
+    private var listener: ListenerRegistration?
+
+    func startListening(for userID: String) {
+        stopListening()
+
+        isLoading = true
+        errorMessage = nil
+
+        listener = db.collection("smileRequests")
+            .whereField("requesterID", isEqualTo: userID)
+            .addSnapshotListener { [weak self] snapshot, error in
+                guard let self else { return }
+
+                Task { @MainActor in
+                    self.isLoading = false
+
+                    if let error {
+                        self.errorMessage = error.localizedDescription
+                        print(
+                            "Smile request listener error:",
+                            error.localizedDescription
+                        )
+                        return
+                    }
+
+                    let requests = snapshot?.documents.compactMap {
+                        document -> SmileRequest? in
+
+                        let data = document.data()
+                        let status = data["status"] as? String ?? ""
+
+                        guard status == "waiting" else {
+                            return nil
+                        }
+
+                        return SmileRequest(
+                            id: document.documentID,
+                            feeling: data["feeling"] as? String ?? "",
+                            status: status,
+                            createdAt: (data["createdAt"] as? Timestamp)?
+                                .dateValue()
+                        )
+                    } ?? []
+
+                    self.activeRequest = requests.sorted {
+                        ($0.createdAt ?? .distantPast) >
+                        ($1.createdAt ?? .distantPast)
+                    }
+                    .first
+                }
+            }
+    }
+
+    func stopListening() {
+        listener?.remove()
+        listener = nil
+        activeRequest = nil
+    }
+
+    deinit {
+        listener?.remove()
+    }
+}
+
 
 
 // MARK: SMILEDROP VIEW
@@ -1636,148 +1837,440 @@ struct MatchFoundCard: View {
 
 // MARK: - Mira message updated to add Appreciation
 
-struct MiraMessageView: View {
-    @Environment(\.dismiss) private var dismiss
-//    @State private var appreciationSent = false //coenting out to add the Appriciation Bool
-    @Binding var appreciationSent: Bool
-    @Binding var messageUnread: Bool
+//struct MiraMessageView: View {
+//    @Environment(\.dismiss) private var dismiss
+////    @State private var appreciationSent = false //coenting out to add the Appriciation Bool
+//    @Binding var appreciationSent: Bool
+//    @Binding var messageUnread: Bool
+//
+//    let appreciationOptions = [
+//        "I appreciate your kind words!",
+//        "Thank you!",
+//        "You just made my day!"
+//    ]
+//
+//    var body: some View {
+//        ScrollView {
+//            VStack(spacing: 24) {
+//                HStack {
+//                    Spacer()
+//
+//                    Button {
+//                        dismiss()
+//                    } label: {
+//                        Image(systemName: "xmark.circle.fill")
+//                            .font(.title2)
+//                            .foregroundColor(.gray)
+//                    }
+//                }
+//
+//                Text("A Smile Drop from Mira 💙")
+//                    .font(.title.bold())
+//                    .foregroundColor(.navy)
+//                    .multilineTextAlignment(.center)
+//
+//                Text("""
+//                Take a deep breath. You are doing better than you think.
+//
+//                Be patient with yourself today, and remember that even small steps still move you forward.
+//                """)
+//                .font(.title3)
+//                .multilineTextAlignment(.center)
+//                .foregroundColor(.navy)
+//                .padding()
+//
+//                if appreciationSent {
+//                    Text("Your appreciation was sent to Mira. 💙")
+//                        .font(.headline)
+//                        .foregroundColor(.blue)
+//                        .padding()
+//                        .frame(maxWidth: .infinity)
+//                        .background(Color.blue.opacity(0.08))
+//                        .cornerRadius(16)
+//                } else {
+//                    Text("Would you like to thank Mira?")
+//                        .font(.headline)
+//                        .foregroundColor(.navy)
+//
+//                    ForEach(appreciationOptions, id: \.self) { reply in
+//                        Button(reply) {
+//                            appreciationSent = true
+//                        }
+//                        .frame(maxWidth: .infinity)
+//                        .padding()
+//                        .background(Color.blue.opacity(0.1))
+//                        .foregroundColor(.blue)
+//                        .cornerRadius(14)
+//                    }
+//                }
+//            }
+//            .padding()
+//            
+//        }
+////        .onAppear {
+////            messageUnread = false
+////        } //closing this to confirm that a message is read only when opened.
+//    }
+//} //closing the prototype hardcoded message view
 
-    let appreciationOptions = [
+
+//MARK: - MESSAGE IDENTIFIER
+struct SmileDropMessage: Identifiable {
+    let id: String
+    let senderID: String
+    let senderSmileName: String
+    let senderCountry: String
+    let message: String
+    let requestID: String
+    let isRead: Bool
+    let createdAt: Date?
+}
+
+
+// MARK: - Appreciation Manager
+
+@MainActor
+final class AppreciationManager: ObservableObject {
+    @Published var isSending = false
+    @Published var sentAppreciation: String?
+    @Published var errorMessage: String?
+
+    private let db = Firestore.firestore()
+
+    func loadAppreciation(for smileDropID: String) async {
+        errorMessage = nil
+
+        do {
+            let document = try await db.collection("appreciations")
+                .document(smileDropID)
+                .getDocument()
+
+            sentAppreciation = document.data()?["message"] as? String
+        } catch {
+            errorMessage = error.localizedDescription
+            print(
+                "Load appreciation error:",
+                error.localizedDescription
+            )
+        }
+    }
+
+    func sendAppreciation(
+        smileDrop: SmileDropMessage,
+        appreciationText: String,
+        currentUserID: String,
+        currentSmileName: String,
+        currentCountry: String
+    ) async {
+        guard sentAppreciation == nil else {
+            return
+        }
+
+        isSending = true
+        errorMessage = nil
+
+        do {
+            try await db.collection("appreciations")
+                .document(smileDrop.id)
+                .setData([
+                    "smileDropID": smileDrop.id,
+                    "requestID": smileDrop.requestID,
+
+                    "senderID": currentUserID,
+                    "senderSmileName": currentSmileName,
+                    "senderCountry": currentCountry,
+
+                    "recipientID": smileDrop.senderID,
+
+                    "message": appreciationText,
+                    "isRead": false,
+                    "createdAt": FieldValue.serverTimestamp()
+                ])
+
+            sentAppreciation = appreciationText
+
+            print(
+                "Appreciation sent to:",
+                smileDrop.senderID
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+            print(
+                "Send appreciation error:",
+                error.localizedDescription
+            )
+        }
+
+        isSending = false
+    }
+}
+
+
+// MARK: - UPDATED Inbox VIEW
+
+struct InboxView: View {
+    @EnvironmentObject private var authManager: AuthManager
+//    @StateObject private var inboxManager = InboxManager()
+    @ObservedObject var inboxManager: InboxManager
+
+    @State private var selectedMessage: SmileDropMessage?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if inboxManager.isLoading {
+                    ProgressView("Loading Smile Drops...")
+                } else if let errorMessage = inboxManager.errorMessage {
+                    VStack(spacing: 12) {
+                        Text("Unable to load your Inbox.")
+                            .font(.headline)
+
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding()
+                } else if inboxManager.messages.isEmpty {
+                    Text("Your Inbox is empty.")
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 40)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 14) {
+                            ForEach(inboxManager.messages) { message in
+                                Button {
+                                    selectedMessage = message
+
+                                    Task {
+                                        await inboxManager.markAsRead(message)
+                                    }
+                                } label: {
+                                    HStack(spacing: 14) {
+                                        Text("💙")
+                                            .font(.largeTitle)
+
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(
+                                                "Smile Drop from \(message.senderSmileName)"
+                                            )
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+
+                                            if message.senderCountry.isEmpty {
+                                                Text("You received a kind message.")
+                                                    .font(.subheadline)
+                                                    .foregroundStyle(.secondary)
+                                            } else {
+                                                Text(
+                                                    "\(message.senderSmileName) from \(message.senderCountry) sent you a message."
+                                                )
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                            }
+                                        }
+
+                                        Spacer()
+
+                                        if !message.isRead {
+                                            Circle()
+                                                .fill(.red)
+                                                .frame(width: 10, height: 10)
+                                        }
+
+                                        Image(systemName: "chevron.right")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding()
+                                    .background(.ultraThinMaterial)
+                                    .clipShape(
+                                        RoundedRectangle(cornerRadius: 18)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding()
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("Inbox")
+//            .task(id: authManager.user?.uid) {
+//                guard let recipientID = authManager.user?.uid else {
+//                    print("Inbox cannot start: no authenticated user")
+//                    return
+//                }
+//
+//                print("Current receiving UID: \(recipientID)")
+//                inboxManager.startListening(for: recipientID)
+//            }
+//            .task(id: authManager.user?.uid) {
+//                guard let userID = authManager.user?.uid else {
+//                    smileRequestManager.stopListening()
+//                    return
+//                }
+//
+//                smileRequestManager.startListening(for: userID)
+//            }
+            .sheet(item: $selectedMessage) { message in
+                SmileDropMessageView(message: message)
+                    .presentationDetents([.medium, .large])
+            }
+        }
+    }
+}
+
+
+// MARK: MESSAGE OPEN VIEW
+
+struct SmileDropMessageView: View {
+    let message: SmileDropMessage
+
+    @EnvironmentObject private var authManager: AuthManager
+    @Environment(\.dismiss) private var dismiss
+
+    @StateObject private var appreciationManager =
+        AppreciationManager()
+
+    private let appreciationOptions = [
         "I appreciate your kind words!",
         "Thank you!",
         "You just made my day!"
     ]
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                HStack {
-                    Spacer()
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    Text("💙")
+                        .font(.system(size: 60))
 
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title2)
-                            .foregroundColor(.gray)
-                    }
-                }
-
-                Text("A Smile Drop from Mira 💙")
-                    .font(.title.bold())
-                    .foregroundColor(.navy)
+                    Text(
+                        "Smile Drop from \(message.senderSmileName)"
+                    )
+                    .font(.title2)
+                    .bold()
                     .multilineTextAlignment(.center)
 
-                Text("""
-                Take a deep breath. You are doing better than you think.
+                    if !message.senderCountry.isEmpty {
+                        Text(message.senderCountry)
+                            .foregroundStyle(.secondary)
+                    }
 
-                Be patient with yourself today, and remember that even small steps still move you forward.
-                """)
-                .font(.title3)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.navy)
+                    Text(message.message)
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                        .padding()
+                        .frame(maxWidth: .infinity)
+                        .background(.ultraThinMaterial)
+                        .clipShape(
+                            RoundedRectangle(cornerRadius: 18)
+                        )
+
+                    appreciationSection
+                }
                 .padding()
-
-                if appreciationSent {
-                    Text("Your appreciation was sent to Mira. 💙")
-                        .font(.headline)
-                        .foregroundColor(.blue)
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .background(Color.blue.opacity(0.08))
-                        .cornerRadius(16)
-                } else {
-                    Text("Would you like to thank Mira?")
-                        .font(.headline)
-                        .foregroundColor(.navy)
-
-                    ForEach(appreciationOptions, id: \.self) { reply in
-                        Button(reply) {
-                            appreciationSent = true
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.blue.opacity(0.1))
-                        .foregroundColor(.blue)
-                        .cornerRadius(14)
+            }
+            .navigationTitle("Smile Drop")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
                     }
                 }
+            }
+            .task {
+                await appreciationManager.loadAppreciation(
+                    for: message.id
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var appreciationSection: some View {
+        if let sentAppreciation =
+            appreciationManager.sentAppreciation {
+
+            VStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(.green)
+
+                Text("Appreciation sent")
+                    .font(.headline)
+
+                Text(sentAppreciation)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .padding()
-            
-        }
-//        .onAppear {
-//            messageUnread = false
-//        } //closing this to confirm that a message is read only when opened.
-    }
-}
+            .frame(maxWidth: .infinity)
+            .background(.ultraThinMaterial)
+            .clipShape(
+                RoundedRectangle(cornerRadius: 18)
+            )
 
+        } else {
+            VStack(spacing: 12) {
+                Text("Send appreciation")
+                    .font(.headline)
 
-// MARK: - Inbox
-
-struct InboxView: View {
-    @Binding var miraMessageSaved: Bool
-    @Binding var miraMessageUnread: Bool
-    @Binding var appreciationSent: Bool
-    
-    @State private var showMessage = false
-
-    var body: some View {
-        NavigationStack {
-            VStack {
-                if miraMessageSaved {
+                ForEach(
+                    appreciationOptions,
+                    id: \.self
+                ) { option in
                     Button {
-                        miraMessageUnread = false
-                        showMessage = true
-//                        activeSheet = .miraMessage
+                        sendAppreciation(option)
                     } label: {
-                        HStack(spacing: 14) {
-                            Text("💙")
-                                .font(.largeTitle)
-
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("Smile Drop from Mira")
-                                    .font(.headline)
-                                    .foregroundColor(.navy)
-
-                                Text("Mira from Japan sent you a message.")
-                                    .font(.subheadline)
-                                    .foregroundColor(.gray)
-                            }
-
-                            Spacer()
-
-                            Image(systemName: "chevron.right")
-                                .foregroundColor(.gray)
-                        }
-                        .padding()
-                        .background(Color.white)
-                        .cornerRadius(18)
-                        .shadow(
-                            color: .blue.opacity(0.1),
-                            radius: 10
-                        )
+                        Text(option)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
                     }
-                    .buttonStyle(.plain)
-                    .padding()
-                } else {
-                    Text("Your Inbox is empty.")
-                        .foregroundColor(.gray)
-                        .padding(.top, 40)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(
+                        appreciationManager.isSending
+                    )
                 }
 
-                Spacer()
+                if appreciationManager.isSending {
+                    ProgressView(
+                        "Sending appreciation..."
+                    )
+                }
+
+                if let errorMessage =
+                    appreciationManager.errorMessage {
+
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                }
             }
-            .frame(maxWidth: .infinity)
-            .background(Color.blue.opacity(0.06))
-            .navigationTitle("Inbox")
-            .sheet(isPresented: $showMessage) {
-                MiraMessageView(
-                    appreciationSent: $appreciationSent,
-                    messageUnread: $miraMessageUnread
-                )
-                    .presentationDetents([.medium])
-            }
+        }
+    }
+
+    private func sendAppreciation(_ text: String) {
+        guard let currentUserID =
+            authManager.user?.uid else {
+
+            appreciationManager.errorMessage =
+                "No signed-in user was found."
+            return
+        }
+
+        Task {
+            await appreciationManager.sendAppreciation(
+                smileDrop: message,
+                appreciationText: text,
+                currentUserID: currentUserID,
+                currentSmileName: authManager.smileName,
+                currentCountry: authManager.country
+            )
         }
     }
 }
