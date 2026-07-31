@@ -24,8 +24,18 @@ final class AuthManager: ObservableObject {
                 self.user = user
 
                 if let user {
+                    
+                    //adding test code to print user email:id
+//                    print("✅ Logged in UID: \(user.uid)")
+//                    print("📧 Email: \(user.email ?? "No email")")
+                    //----
+                    
                     await self.loadProfile(for: user.uid)
                 } else {
+                    
+                    //adding test code
+//                    print("❌ No user logged in")
+                    //-----
                     self.hasCompletedProfile = false
                     self.smileName = ""
                     self.country = ""
@@ -590,38 +600,6 @@ struct SmileDropMainView: View {
             mySmilesTab
             profileTab
         }
-        
-//        TabView {
-//            Tab("Home", systemImage: "house.fill") {
-//                HomeView(
-//                    smileRequestManager: smileRequestManager
-//                )
-//            }
-//
-//            Tab("Send Kindness", systemImage: "paperplane") {
-//                Text("Send Kindness")
-//            }
-//
-//            Tab(
-//                "Inbox",
-//                systemImage: inboxManager.unreadCount > 0
-//                    ? "envelope.fill"
-//                    : "envelope"
-//            ) {
-//                InboxView(
-//                    inboxManager: inboxManager
-//                )
-//            }
-//            .badge(inboxManager.unreadCount)
-//
-//            Tab("My Smiles", systemImage: "heart") {
-//                Text("My Smiles")
-//            }
-//
-//            Tab("Profile", systemImage: "person") {
-//                ProfileView()
-//            }
-//        }// close TabView
         .tint(.blue)
         
         // add Firestore listner
@@ -657,37 +635,40 @@ struct SmileDropMainView: View {
 
     private var inboxTab: some View {
         InboxView(
-            inboxManager: inboxManager
-        )
-        .tabItem {
-            Label(
-                "Inbox",
-                systemImage: inboxManager.unreadCount > 0
-                    ? "envelope.fill"
-                    : "envelope"
-            )
-        }
-        .badge(inboxManager.unreadCount)
-    }
-
-    private var mySmilesTab: some View {
-//        Text("My Smiles")
-//            .tabItem {
-//                Label("My Smiles", systemImage: "heart")
-//            }
-        MySmilesView(
+//            inboxManager: inboxManager
             appreciationInboxManager: appreciationInboxManager
         )
         .tabItem {
             Label(
-                "My Smiles",
+                "Inbox",
+//                systemImage: inboxManager.unreadCount > 0
                 systemImage:
                     appreciationInboxManager.unreadCount > 0
+                    ? "envelope.fill"
+                    : "envelope"
+            )
+        }
+//        .badge(inboxManager.unreadCount)
+        .badge(appreciationInboxManager.unreadCount)
+    }
+
+    private var mySmilesTab: some View {
+
+        MySmilesView(
+//            appreciationInboxManager: appreciationInboxManager
+            inboxManager: inboxManager //moving sd messages from Inbox to MySmiles Box
+        )
+        .tabItem {
+            Label(
+                "My Smiles",
+                systemImage: inboxManager.unreadCount > 0
+//                systemImage: appreciationInboxManager.unreadCount > 0
                     ? "heart.fill"
                     : "heart"
             )
         }
-        .badge(appreciationInboxManager.unreadCount)
+//        .badge(appreciationInboxManager.unreadCount)
+        .badge(inboxManager.unreadCount)
     }
 
 
@@ -1022,7 +1003,7 @@ struct HomeView: View {
                         .foregroundColor(.navy)
 
                     Text("""
-                    Every day is a new chance
+                    Everyday is a new chance
                     to be kind, to grow, and
                     to make a difference.
                     """)
@@ -1089,13 +1070,6 @@ struct HomeView: View {
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
-
-//            case .miraMessage:
-//                MiraMessageView(
-//                    appreciationSent: $appreciationSent,
-//                    messageUnread: $miraMessageUnread
-//                )
-//                .presentationDetents([.medium])
 
             case .happy:
                 HappyView {
@@ -1964,84 +1938,6 @@ struct MatchFoundCard: View {
 }
 
 
-// MARK: - Mira message updated to add Appreciation
-
-//struct MiraMessageView: View {
-//    @Environment(\.dismiss) private var dismiss
-////    @State private var appreciationSent = false //coenting out to add the Appriciation Bool
-//    @Binding var appreciationSent: Bool
-//    @Binding var messageUnread: Bool
-//
-//    let appreciationOptions = [
-//        "I appreciate your kind words!",
-//        "Thank you!",
-//        "You just made my day!"
-//    ]
-//
-//    var body: some View {
-//        ScrollView {
-//            VStack(spacing: 24) {
-//                HStack {
-//                    Spacer()
-//
-//                    Button {
-//                        dismiss()
-//                    } label: {
-//                        Image(systemName: "xmark.circle.fill")
-//                            .font(.title2)
-//                            .foregroundColor(.gray)
-//                    }
-//                }
-//
-//                Text("A Smile Drop from Mira 💙")
-//                    .font(.title.bold())
-//                    .foregroundColor(.navy)
-//                    .multilineTextAlignment(.center)
-//
-//                Text("""
-//                Take a deep breath. You are doing better than you think.
-//
-//                Be patient with yourself today, and remember that even small steps still move you forward.
-//                """)
-//                .font(.title3)
-//                .multilineTextAlignment(.center)
-//                .foregroundColor(.navy)
-//                .padding()
-//
-//                if appreciationSent {
-//                    Text("Your appreciation was sent to Mira. 💙")
-//                        .font(.headline)
-//                        .foregroundColor(.blue)
-//                        .padding()
-//                        .frame(maxWidth: .infinity)
-//                        .background(Color.blue.opacity(0.08))
-//                        .cornerRadius(16)
-//                } else {
-//                    Text("Would you like to thank Mira?")
-//                        .font(.headline)
-//                        .foregroundColor(.navy)
-//
-//                    ForEach(appreciationOptions, id: \.self) { reply in
-//                        Button(reply) {
-//                            appreciationSent = true
-//                        }
-//                        .frame(maxWidth: .infinity)
-//                        .padding()
-//                        .background(Color.blue.opacity(0.1))
-//                        .foregroundColor(.blue)
-//                        .cornerRadius(14)
-//                    }
-//                }
-//            }
-//            .padding()
-//            
-//        }
-////        .onAppear {
-////            messageUnread = false
-////        } //closing this to confirm that a message is read only when opened.
-//    }
-//} //closing the prototype hardcoded message view
-
 
 //MARK: - MESSAGE IDENTIFIER
 struct SmileDropMessage: Identifiable {
@@ -2149,122 +2045,6 @@ final class AppreciationManager: ObservableObject {
 // MARK: - UPDATED Inbox VIEW
 
 struct InboxView: View {
-    @EnvironmentObject private var authManager: AuthManager
-//    @StateObject private var inboxManager = InboxManager()
-    @ObservedObject var inboxManager: InboxManager
-
-    @State private var selectedMessage: SmileDropMessage?
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if inboxManager.isLoading {
-                    ProgressView("Loading Smile Drops...")
-                } else if let errorMessage = inboxManager.errorMessage {
-                    VStack(spacing: 12) {
-                        Text("Unable to load your Inbox.")
-                            .font(.headline)
-
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding()
-                } else if inboxManager.messages.isEmpty {
-                    Text("Your Inbox is empty.")
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 40)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 14) {
-                            ForEach(inboxManager.messages) { message in
-                                Button {
-                                    selectedMessage = message
-
-                                    Task {
-                                        await inboxManager.markAsRead(message)
-                                    }
-                                } label: {
-                                    HStack(spacing: 14) {
-                                        Text("💙")
-                                            .font(.largeTitle)
-
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(
-                                                "Smile Drop from \(message.senderSmileName)"
-                                            )
-                                            .font(.headline)
-                                            .foregroundStyle(.primary)
-
-                                            if message.senderCountry.isEmpty {
-                                                Text("You received a kind message.")
-                                                    .font(.subheadline)
-                                                    .foregroundStyle(.secondary)
-                                            } else {
-                                                Text(
-                                                    "\(message.senderSmileName) from \(message.senderCountry) sent you a message."
-                                                )
-                                                .font(.subheadline)
-                                                .foregroundStyle(.secondary)
-                                            }
-                                        }
-
-                                        Spacer()
-
-                                        if !message.isRead {
-                                            Circle()
-                                                .fill(.red)
-                                                .frame(width: 10, height: 10)
-                                        }
-
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .padding()
-                                    .background(.ultraThinMaterial)
-                                    .clipShape(
-                                        RoundedRectangle(cornerRadius: 18)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding()
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.blue.opacity(0.06))
-            .navigationTitle("Inbox")
-//            .task(id: authManager.user?.uid) {
-//                guard let recipientID = authManager.user?.uid else {
-//                    print("Inbox cannot start: no authenticated user")
-//                    return
-//                }
-//
-//                print("Current receiving UID: \(recipientID)")
-//                inboxManager.startListening(for: recipientID)
-//            }
-//            .task(id: authManager.user?.uid) {
-//                guard let userID = authManager.user?.uid else {
-//                    smileRequestManager.stopListening()
-//                    return
-//                }
-//
-//                smileRequestManager.startListening(for: userID)
-//            }
-            .sheet(item: $selectedMessage) { message in
-                SmileDropMessageView(message: message)
-                    .presentationDetents([.medium, .large])
-            }
-        }
-    }
-}
-
-
-//MySmilesView
-struct MySmilesView: View {
     @ObservedObject var appreciationInboxManager:
         AppreciationInboxManager
 
@@ -2276,11 +2056,12 @@ struct MySmilesView: View {
             Group {
                 if appreciationInboxManager.isLoading {
                     ProgressView("Loading appreciations...")
+
                 } else if let errorMessage =
                     appreciationInboxManager.errorMessage {
 
                     VStack(spacing: 12) {
-                        Text("Unable to load appreciations.")
+                        Text("Unable to load your Inbox.")
                             .font(.headline)
 
                         Text(errorMessage)
@@ -2293,8 +2074,9 @@ struct MySmilesView: View {
                 } else if appreciationInboxManager
                     .appreciations.isEmpty {
 
-                    Text("No appreciations received yet.")
+                    Text("Your Inbox is empty.")
                         .foregroundStyle(.secondary)
+                        .padding(.top, 40)
 
                 } else {
                     ScrollView {
@@ -2367,7 +2149,7 @@ struct MySmilesView: View {
                 maxHeight: .infinity
             )
             .background(Color.blue.opacity(0.06))
-            .navigationTitle("My Smiles")
+            .navigationTitle("Inbox")
             .sheet(item: $selectedAppreciation) {
                 appreciation in
 
@@ -2379,6 +2161,121 @@ struct MySmilesView: View {
         }
     }
 }
+
+
+// MARK: - MySmilesView
+//replaced to store SD in here and move Appreciations in Inbox
+struct MySmilesView: View {
+    @ObservedObject var inboxManager: InboxManager
+
+    @State private var selectedMessage: SmileDropMessage?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if inboxManager.isLoading {
+                    ProgressView("Loading Smile Drops...")
+
+                } else if let errorMessage = inboxManager.errorMessage {
+                    VStack(spacing: 12) {
+                        Text("Unable to load your Smile Drops.")
+                            .font(.headline)
+
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding()
+
+                } else if inboxManager.messages.isEmpty {
+                    Text("No Smile Drops received yet.")
+                        .foregroundStyle(.secondary)
+
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 14) {
+                            ForEach(inboxManager.messages) { message in
+                                Button {
+                                    selectedMessage = message
+
+                                    Task {
+                                        await inboxManager.markAsRead(message)
+                                    }
+                                } label: {
+                                    HStack(spacing: 14) {
+                                        Text("💙")
+                                            .font(.largeTitle)
+
+                                        VStack(
+                                            alignment: .leading,
+                                            spacing: 5
+                                        ) {
+                                            Text(
+                                                "Smile Drop from \(message.senderSmileName)"
+                                            )
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+
+                                            if message.senderCountry.isEmpty {
+                                                Text(
+                                                    "You received a motivational message."
+                                                )
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                            } else {
+                                                Text(
+                                                    "\(message.senderSmileName) from \(message.senderCountry) sent you a Smile Drop."
+                                                )
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                            }
+                                        }
+
+                                        Spacer()
+
+                                        if !message.isRead {
+                                            Circle()
+                                                .fill(.red)
+                                                .frame(
+                                                    width: 10,
+                                                    height: 10
+                                                )
+                                        }
+
+                                        Image(
+                                            systemName: "chevron.right"
+                                        )
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    .padding()
+                                    .background(.ultraThinMaterial)
+                                    .clipShape(
+                                        RoundedRectangle(
+                                            cornerRadius: 18
+                                        )
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding()
+                    }
+                }
+            }
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity
+            )
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("My Smiles")
+            .sheet(item: $selectedMessage) { message in
+                SmileDropMessageView(message: message)
+                    .presentationDetents([.medium, .large])
+            }
+        }
+    }
+}//-> Close MySmilesView
 
 
 
