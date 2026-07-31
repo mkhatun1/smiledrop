@@ -249,7 +249,117 @@ final class InboxManager: ObservableObject {
     }
 }
 
+//MARK: - APPRECIATION INBOX MANAGER
+@MainActor
+final class AppreciationInboxManager: ObservableObject {
+    @Published var appreciations: [AppreciationMessage] = []
+    @Published var isLoading = true
+    @Published var errorMessage: String?
 
+    private let db = Firestore.firestore()
+    private var listener: ListenerRegistration?
+
+    var unreadCount: Int {
+        appreciations.filter { !$0.isRead }.count
+    }
+
+    func startListening(for userID: String) {
+        stopListening()
+
+        isLoading = true
+        errorMessage = nil
+
+        print("Listening for appreciations addressed to: \(userID)")
+
+        listener = db.collection("appreciations")
+            .whereField("recipientID", isEqualTo: userID)
+            .addSnapshotListener { [weak self] snapshot, error in
+                guard let self else { return }
+
+                Task { @MainActor in
+                    self.isLoading = false
+
+                    if let error {
+                        self.errorMessage = error.localizedDescription
+                        print(
+                            "Appreciation listener error:",
+                            error.localizedDescription
+                        )
+                        return
+                    }
+
+                    let documents = snapshot?.documents ?? []
+
+                    self.appreciations = documents.compactMap { document in
+                        let data = document.data()
+
+                        guard
+                            let senderID = data["senderID"] as? String,
+                            let message = data["message"] as? String
+                        else {
+                            print(
+                                "Invalid appreciation document:",
+                                document.documentID,
+                                data
+                            )
+                            return nil
+                        }
+
+                        return AppreciationMessage(
+                            id: document.documentID,
+                            smileDropID: data["smileDropID"] as? String ?? "",
+                            senderID: senderID,
+                            senderSmileName:
+                                data["senderSmileName"] as? String
+                                ?? "Smile Match",
+                            senderCountry:
+                                data["senderCountry"] as? String ?? "",
+                            message: message,
+                            isRead: data["isRead"] as? Bool ?? false,
+                            createdAt:
+                                (data["createdAt"] as? Timestamp)?.dateValue()
+                        )
+                    }
+                    .sorted {
+                        ($0.createdAt ?? .distantPast) >
+                        ($1.createdAt ?? .distantPast)
+                    }
+
+                    print(
+                        "Received \(self.appreciations.count) appreciations"
+                    )
+                }
+            }
+    }
+
+    func markAsRead(_ appreciation: AppreciationMessage) async {
+        guard !appreciation.isRead else { return }
+
+        do {
+            try await db.collection("appreciations")
+                .document(appreciation.id)
+                .updateData([
+                    "isRead": true
+                ])
+        } catch {
+            errorMessage = error.localizedDescription
+            print(
+                "Could not mark appreciation as read:",
+                error.localizedDescription
+            )
+        }
+    }
+
+    func stopListening() {
+        listener?.remove()
+        listener = nil
+        appreciations = []
+    }
+
+    deinit {
+        listener?.remove()
+    }
+}
 
 // MARK: - Authentication Gate
 
@@ -468,6 +578,9 @@ struct SmileDropMainView: View {
 
     @StateObject private var inboxManager =
         InboxManager()
+    
+    @StateObject private var appreciationInboxManager =
+        AppreciationInboxManager()
 
     var body: some View {
         TabView {
@@ -516,11 +629,13 @@ struct SmileDropMainView: View {
             guard let userID = authManager.user?.uid else {
                 smileRequestManager.stopListening()
                 inboxManager.stopListening()
+                appreciationInboxManager.stopListening()
                 return
             }
 
             smileRequestManager.startListening(for: userID)
             inboxManager.startListening(for: userID)
+            appreciationInboxManager.startListening(for: userID)
         }
     }//Close body
     
@@ -556,11 +671,25 @@ struct SmileDropMainView: View {
     }
 
     private var mySmilesTab: some View {
-        Text("My Smiles")
-            .tabItem {
-                Label("My Smiles", systemImage: "heart")
-            }
+//        Text("My Smiles")
+//            .tabItem {
+//                Label("My Smiles", systemImage: "heart")
+//            }
+        MySmilesView(
+            appreciationInboxManager: appreciationInboxManager
+        )
+        .tabItem {
+            Label(
+                "My Smiles",
+                systemImage:
+                    appreciationInboxManager.unreadCount > 0
+                    ? "heart.fill"
+                    : "heart"
+            )
+        }
+        .badge(appreciationInboxManager.unreadCount)
     }
+
 
     private var profileTab: some View {
         ProfileView()
@@ -1926,6 +2055,17 @@ struct SmileDropMessage: Identifiable {
     let createdAt: Date?
 }
 
+//MARK: - APPRECIATION INDENTIFIER
+struct AppreciationMessage: Identifiable {
+    let id: String
+    let smileDropID: String
+    let senderID: String
+    let senderSmileName: String
+    let senderCountry: String
+    let message: String
+    let isRead: Bool
+    let createdAt: Date?
+}
 
 // MARK: - Appreciation Manager
 
@@ -2123,7 +2263,126 @@ struct InboxView: View {
 }
 
 
-// MARK: MESSAGE OPEN VIEW
+//MySmilesView
+struct MySmilesView: View {
+    @ObservedObject var appreciationInboxManager:
+        AppreciationInboxManager
+
+    @State private var selectedAppreciation:
+        AppreciationMessage?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if appreciationInboxManager.isLoading {
+                    ProgressView("Loading appreciations...")
+                } else if let errorMessage =
+                    appreciationInboxManager.errorMessage {
+
+                    VStack(spacing: 12) {
+                        Text("Unable to load appreciations.")
+                            .font(.headline)
+
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding()
+
+                } else if appreciationInboxManager
+                    .appreciations.isEmpty {
+
+                    Text("No appreciations received yet.")
+                        .foregroundStyle(.secondary)
+
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 14) {
+                            ForEach(
+                                appreciationInboxManager.appreciations
+                            ) { appreciation in
+
+                                Button {
+                                    selectedAppreciation = appreciation
+
+                                    Task {
+                                        await appreciationInboxManager
+                                            .markAsRead(appreciation)
+                                    }
+                                } label: {
+                                    HStack(spacing: 14) {
+                                        Text("💙")
+                                            .font(.largeTitle)
+
+                                        VStack(
+                                            alignment: .leading,
+                                            spacing: 5
+                                        ) {
+                                            Text(
+                                                "Appreciation from \(appreciation.senderSmileName)"
+                                            )
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+
+                                            Text(appreciation.message)
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                        }
+
+                                        Spacer()
+
+                                        if !appreciation.isRead {
+                                            Circle()
+                                                .fill(.red)
+                                                .frame(
+                                                    width: 10,
+                                                    height: 10
+                                                )
+                                        }
+
+                                        Image(
+                                            systemName: "chevron.right"
+                                        )
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    .padding()
+                                    .background(.ultraThinMaterial)
+                                    .clipShape(
+                                        RoundedRectangle(
+                                            cornerRadius: 18
+                                        )
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding()
+                    }
+                }
+            }
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity
+            )
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("My Smiles")
+            .sheet(item: $selectedAppreciation) {
+                appreciation in
+
+                AppreciationMessageView(
+                    appreciation: appreciation
+                )
+                .presentationDetents([.medium])
+            }
+        }
+    }
+}
+
+
+
+// MARK: Smile MESSAGE OPEN VIEW
 
 struct SmileDropMessageView: View {
     let message: SmileDropMessage
@@ -2275,6 +2534,54 @@ struct SmileDropMessageView: View {
     }
 }
 
+
+//MARK: - APPRECIATION MESSAGE VIEW
+struct AppreciationMessageView: View {
+    let appreciation: AppreciationMessage
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 24) {
+                Text("💙")
+                    .font(.system(size: 60))
+
+                Text(
+                    "Appreciation from \(appreciation.senderSmileName)"
+                )
+                .font(.title2)
+                .bold()
+                .multilineTextAlignment(.center)
+
+                if !appreciation.senderCountry.isEmpty {
+                    Text(appreciation.senderCountry)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(appreciation.message)
+                    .font(.title3)
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 18)
+                    )
+
+                Spacer()
+            }
+            .padding()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
 
 
 // MARK: - Profile
