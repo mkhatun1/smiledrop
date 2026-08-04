@@ -371,6 +371,263 @@ final class AppreciationInboxManager: ObservableObject {
     }
 }
 
+
+
+// MARK: - Send Kindness Manager
+
+@MainActor
+final class SendKindnessManager: ObservableObject {
+    @Published var isSending = false
+    @Published var successMessage: String?
+    @Published var errorMessage: String?
+
+    private let db = Firestore.firestore()
+
+    func submitKindness(
+        message: String,
+        senderID: String,
+        senderSmileName: String,
+        senderCountry: String,
+        isCustom: Bool
+    ) async {
+        let cleanMessage = message
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !cleanMessage.isEmpty else {
+            errorMessage = "Please enter a kindness message."
+            return
+        }
+
+        guard cleanMessage.count <= 200 else {
+            errorMessage = "Your message must be 200 characters or fewer."
+            return
+        }
+
+        isSending = true
+        errorMessage = nil
+        successMessage = nil
+
+        do {
+            try await db.collection("kindnessPool").addDocument(data: [
+                "message": cleanMessage,
+                "senderID": senderID,
+                "senderSmileName": senderSmileName,
+                "senderCountry": senderCountry,
+                "isCustom": isCustom,
+                "status": "available",
+                "createdAt": FieldValue.serverTimestamp()
+            ])
+
+            successMessage = "Your Smile Drop is ready to brighten someone's day."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+
+        isSending = false
+    }
+}
+
+
+// MARK: - Send Kindness View
+
+struct SendKindnessView: View {
+    @EnvironmentObject private var authManager: AuthManager
+
+    @ObservedObject var sendKindnessManager: SendKindnessManager
+
+    @State private var selectedMessage: String?
+    @State private var customMessage = ""
+    @State private var showCustomMessage = false
+
+    private let readyMadeMessages = [
+        "You are stronger than you realize. Keep going.",
+        "You matter, and the world is better with you in it.",
+        "Whatever today brings, you do not have to face it without hope."
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Send a little kindness to someone who may need it.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    ForEach(readyMadeMessages, id: \.self) { message in
+                        kindnessOption(message)
+                    }
+
+                    customOption
+
+                    if let errorMessage = sendKindnessManager.errorMessage {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    if let successMessage =
+                        sendKindnessManager.successMessage {
+
+                        Text(successMessage)
+                            .font(.subheadline)
+                            .foregroundStyle(.green)
+                    }
+
+                    Button {
+                        submitSelectedMessage()
+                    } label: {
+                        HStack {
+                            if sendKindnessManager.isSending {
+                                ProgressView()
+                            }
+
+                            Text(
+                                sendKindnessManager.isSending
+                                ? "Sending..."
+                                : "Send Smile Drop"
+                            )
+                            .fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(
+                        sendKindnessManager.isSending ||
+                        currentMessage.isEmpty
+                    )
+                }
+                .padding()
+            }
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("Send Kindness")
+        }
+    }
+
+    private func kindnessOption(_ message: String) -> some View {
+        Button {
+            selectedMessage = message
+            showCustomMessage = false
+        } label: {
+            HStack(spacing: 14) {
+                Image(
+                    systemName:
+                        selectedMessage == message && !showCustomMessage
+                        ? "checkmark.circle.fill"
+                        : "circle"
+                )
+                .font(.title2)
+
+                Text(message)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.primary)
+
+                Spacer()
+            }
+            .padding()
+            .background(.ultraThinMaterial)
+            .clipShape(
+                RoundedRectangle(cornerRadius: 18)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var customOption: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                selectedMessage = nil
+                showCustomMessage = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(
+                        systemName: showCustomMessage
+                        ? "checkmark.circle.fill"
+                        : "circle"
+                    )
+                    .font(.title2)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Write your own kindness note")
+                            .font(.headline)
+
+                        Text("Keep it kind, supportive, and brief.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+                }
+            }
+            .buttonStyle(.plain)
+
+            if showCustomMessage {
+                TextField(
+                    "Write a short kindness note...",
+                    text: $customMessage,
+                    axis: .vertical
+                )
+                .lineLimit(3...6)
+                .padding()
+                .background(.ultraThinMaterial)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: 14)
+                )
+
+                Text("\(customMessage.count)/200")
+                    .font(.caption)
+                    .foregroundStyle(
+                        customMessage.count > 200
+                        ? .red
+                        : .secondary
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding()
+        .background(.ultraThinMaterial)
+        .clipShape(
+            RoundedRectangle(cornerRadius: 18)
+        )
+    }
+
+    private var currentMessage: String {
+        if showCustomMessage {
+            return customMessage
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return selectedMessage ?? ""
+    }
+
+    private func submitSelectedMessage() {
+        guard let userID = authManager.user?.uid else {
+            sendKindnessManager.errorMessage =
+                "You must be signed in."
+            return
+        }
+
+        let message = currentMessage
+
+        Task {
+            await sendKindnessManager.submitKindness(
+                message: message,
+                senderID: userID,
+                senderSmileName: authManager.smileName,
+                senderCountry: authManager.country,
+                isCustom: showCustomMessage
+            )
+
+            if sendKindnessManager.successMessage != nil {
+                selectedMessage = nil
+                customMessage = ""
+                showCustomMessage = false
+            }
+        }
+    }
+}
+
+
 // MARK: - Authentication Gate
 
 struct ContentView: View {
@@ -591,7 +848,10 @@ struct SmileDropMainView: View {
     
     @StateObject private var appreciationInboxManager =
         AppreciationInboxManager()
-
+    
+    @StateObject private var sendKindnessManager =
+        SendKindnessManager()
+    
     var body: some View {
         TabView {
             homeTab
@@ -627,10 +887,15 @@ struct SmileDropMainView: View {
     }
 
     private var sendKindnessTab: some View {
-        Text("Send Kindness")
-            .tabItem {
-                Label("Send Kindness", systemImage: "paperplane")
-            }
+        SendKindnessView(
+            sendKindnessManager: sendKindnessManager
+        )
+        .tabItem {
+            Label(
+                "Send Kindness",
+                systemImage: "paperplane.fill"
+            )
+        }
     }
 
     private var inboxTab: some View {
