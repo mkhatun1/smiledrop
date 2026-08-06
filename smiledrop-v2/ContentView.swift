@@ -257,6 +257,21 @@ final class InboxManager: ObservableObject {
     deinit {
         listener?.remove()
     }
+    
+    func deleteMessage(_ message: SmileDropMessage) async {
+        do {
+            try await db.collection("smileDrops")
+                .document(message.id)
+                .delete()
+
+            messages.removeAll { $0.id == message.id }
+
+        } catch {
+            errorMessage = error.localizedDescription
+            print("Could not delete Smile Drop:", error.localizedDescription)
+        }
+    }
+    
 }
 
 //MARK: - APPRECIATION INBOX MANAGER
@@ -369,6 +384,27 @@ final class AppreciationInboxManager: ObservableObject {
     deinit {
         listener?.remove()
     }
+    
+    func deleteAppreciation(
+        _ appreciation: AppreciationMessage
+    ) async {
+        do {
+            try await db.collection("appreciations")
+                .document(appreciation.id)
+                .delete()
+
+            appreciations.removeAll {
+                $0.id == appreciation.id
+            }
+
+        } catch {
+            errorMessage = error.localizedDescription
+            print(
+                "Could not delete appreciation:",
+                error.localizedDescription
+            )
+        }
+    }
 }
 
 
@@ -392,39 +428,196 @@ final class SendKindnessManager: ObservableObject {
     ) async {
         let cleanMessage = message
             .trimmingCharacters(in: .whitespacesAndNewlines)
-
+        
         guard !cleanMessage.isEmpty else {
             errorMessage = "Please enter a kindness message."
             return
         }
-
+        
         guard cleanMessage.count <= 200 else {
             errorMessage = "Your message must be 200 characters or fewer."
             return
         }
-
+        
         isSending = true
         errorMessage = nil
         successMessage = nil
-
+        
+        //        do {
+        //            try await db.collection("kindnessPool").addDocument(data: [
+        //                "message": cleanMessage,
+        //                "senderID": senderID,
+        //                "senderSmileName": senderSmileName,
+        //                "senderCountry": senderCountry,
+        //                "isCustom": isCustom,
+        //                "status": "available",
+        //                "createdAt": FieldValue.serverTimestamp()
+        //            ])
+        //
+        //            successMessage = "Your Smile Drop is ready to brighten someone's day."
+        //        } catch {
+        //            errorMessage = error.localizedDescription
+        //        }
+        
         do {
-            try await db.collection("kindnessPool").addDocument(data: [
-                "message": cleanMessage,
-                "senderID": senderID,
-                "senderSmileName": senderSmileName,
-                "senderCountry": senderCountry,
-                "isCustom": isCustom,
-                "status": "available",
-                "createdAt": FieldValue.serverTimestamp()
-            ])
-
-            successMessage = "Your Smile Drop is ready to brighten someone's day."
+            let poolDocument = try await db.collection("kindnessPool")
+                .addDocument(data: [
+                    "message": cleanMessage,
+                    "senderID": senderID,
+                    "senderSmileName": senderSmileName,
+                    "senderCountry": senderCountry,
+                    "isCustom": isCustom,
+                    "status": "available",
+                    "createdAt": FieldValue.serverTimestamp()
+                ])
+            
+            try await routeKindnessToWaitingUser(
+                poolDocumentID: poolDocument.documentID,
+                senderID: senderID
+            )
+            
+            successMessage =
+            "Your Smile Drop is ready to brighten someone's day."
+            
         } catch {
             errorMessage = error.localizedDescription
         }
-
         isSending = false
+        
     }
+    
+    private func routeKindnessToWaitingUser(
+        poolDocumentID: String,
+        senderID: String
+    ) async throws {
+        let waitingSnapshot = try await db.collection("smileRequests")
+            .whereField("status", isEqualTo: "waiting")
+            .getDocuments()
+
+        let eligibleRequests = waitingSnapshot.documents.filter { document in
+            let requesterID = document.data()["requesterID"] as? String
+            return requesterID != nil && requesterID != senderID
+        }
+
+        guard let selectedRequest = eligibleRequests.randomElement() else {
+            // Nobody is waiting right now.
+            // Leave the kindnessPool document as "available".
+            return
+        }
+
+        let requestData = selectedRequest.data()
+
+        guard let requesterID = requestData["requesterID"] as? String else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 10,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "The selected Smile Drop request has no requester ID."
+                ]
+            )
+        }
+
+        let poolReference = db.collection("kindnessPool")
+            .document(poolDocumentID)
+
+        let requestReference = db.collection("smileRequests")
+            .document(selectedRequest.documentID)
+
+        let smileDropReference = db.collection("smileDrops")
+            .document()
+
+        try await db.runTransaction { transaction, errorPointer in
+            do {
+                let poolSnapshot = try transaction.getDocument(poolReference)
+                let latestRequestSnapshot = try transaction.getDocument(
+                    requestReference
+                )
+
+                guard
+                    let poolData = poolSnapshot.data(),
+                    let message = poolData["message"] as? String,
+                    let originalSenderID = poolData["senderID"] as? String
+                else {
+                    throw NSError(
+                        domain: "SmileDrop",
+                        code: 11,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "The kindness message could not be loaded."
+                        ]
+                    )
+                }
+
+                let poolStatus = poolData["status"] as? String
+                let requestStatus =
+                    latestRequestSnapshot.data()?["status"] as? String
+
+                guard poolStatus == "available" else {
+                    throw NSError(
+                        domain: "SmileDrop",
+                        code: 12,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "This Smile Drop has already been used."
+                        ]
+                    )
+                }
+
+                guard requestStatus == "waiting" else {
+                    throw NSError(
+                        domain: "SmileDrop",
+                        code: 13,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "This request has already been matched."
+                        ]
+                    )
+                }
+
+                transaction.setData([
+                    "message": message,
+                    "senderID": originalSenderID,
+                    "senderSmileName":
+                        poolData["senderSmileName"] as? String
+                        ?? "Smile Match",
+                    "senderCountry":
+                        poolData["senderCountry"] as? String
+                        ?? "",
+                    "recipientID": requesterID,
+                    "isRead": false,
+                    "source": "kindnessPool",
+                    "kindnessPoolID": poolDocumentID,
+                    "smileRequestID": selectedRequest.documentID,
+                    "createdAt": FieldValue.serverTimestamp()
+                ], forDocument: smileDropReference)
+
+                transaction.updateData([
+                    "status": "used",
+                    "recipientID": requesterID,
+                    "smileRequestID": selectedRequest.documentID,
+                    "deliveredSmileDropID": smileDropReference.documentID,
+                    "usedAt": FieldValue.serverTimestamp()
+                ], forDocument: poolReference)
+
+                transaction.updateData([
+                    "status": "matched",
+                    "matchedSmileDropID": smileDropReference.documentID,
+                    "kindnessPoolID": poolDocumentID,
+                    "matchedAt": FieldValue.serverTimestamp()
+                ], forDocument: requestReference)
+
+                return nil
+
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
+            }
+        }
+    }
+    
+    
+    
 }
 
 
@@ -1655,6 +1848,7 @@ struct SendSmileDropView: View {
     @State private var recipientFound = false
     @State private var smileDropSent = false
     @State private var selectedMessage: String?
+//    @State private var messageToDelete: SmileDropMessage?
     
     @State private var requestDocumentID: String?
     @State private var recipientID = ""
@@ -1664,6 +1858,7 @@ struct SendSmileDropView: View {
     @State private var errorMessage = ""
     @State private var showError = false
     
+
     private let messageOptions = [
         "You are stronger than you realize. Keep going! 💙",
         "I hope something wonderful finds you today. 😊",
@@ -1802,6 +1997,13 @@ struct SendSmileDropView: View {
                     .cornerRadius(14)
                 }
                 .buttonStyle(.plain)
+//                .contextMenu {
+//                    Button(role: .destructive) {
+//                        messageToDelete = message
+//                    } label: {
+//                        Label("Delete Smile Drop", systemImage: "trash")
+//                    }
+//                }
             }
             
             Button("Send Smile Drop") {
@@ -2315,7 +2517,8 @@ struct InboxView: View {
 
     @State private var selectedAppreciation:
         AppreciationMessage?
-
+    @State private var appreciationToDelete: AppreciationMessage?
+    
     var body: some View {
         NavigationStack {
             Group {
@@ -2403,6 +2606,13 @@ struct InboxView: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        appreciationToDelete = appreciation
+                                    } label: {
+                                        Label("Delete Appreciation", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                         .padding()
@@ -2423,6 +2633,37 @@ struct InboxView: View {
                 )
                 .presentationDetents([.medium])
             }
+            
+            .alert(
+                "Delete Appreciation?",
+                isPresented: Binding(
+                    get: { appreciationToDelete != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            appreciationToDelete = nil
+                        }
+                    }
+                )
+            ) {
+                Button("Cancel", role: .cancel) {
+                    appreciationToDelete = nil
+                }
+
+                Button("Delete", role: .destructive) {
+                    guard let appreciation = appreciationToDelete else {
+                        return
+                    }
+
+                    Task {
+                        await appreciationInboxManager
+                            .deleteAppreciation(appreciation)
+
+                        appreciationToDelete = nil
+                    }
+                }
+            } message: {
+                Text("This appreciation reply will be permanently removed.")
+            }
         }
     }
 }
@@ -2434,6 +2675,7 @@ struct MySmilesView: View {
     @ObservedObject var inboxManager: InboxManager
 
     @State private var selectedMessage: SmileDropMessage?
+    @State private var messageToDelete: SmileDropMessage?
 
     var body: some View {
         NavigationStack {
@@ -2522,6 +2764,13 @@ struct MySmilesView: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        messageToDelete = message
+                                    } label: {
+                                        Label("Delete Smile Drop", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                         .padding()
@@ -2537,6 +2786,32 @@ struct MySmilesView: View {
             .sheet(item: $selectedMessage) { message in
                 SmileDropMessageView(message: message)
                     .presentationDetents([.medium, .large])
+            }
+            .alert(
+                "Delete Smile Drop?",
+                isPresented: Binding(
+                    get: { messageToDelete != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            messageToDelete = nil
+                        }
+                    }
+                )
+            ) {
+                Button("Cancel", role: .cancel) {
+                    messageToDelete = nil
+                }
+
+                Button("Delete", role: .destructive) {
+                    guard let message = messageToDelete else { return }
+
+                    Task {
+                        await inboxManager.deleteMessage(message)
+                        messageToDelete = nil
+                    }
+                }
+            } message: {
+                Text("This Smile Drop will be permanently removed.")
             }
         }
     }
