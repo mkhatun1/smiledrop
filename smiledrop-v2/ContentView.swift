@@ -257,6 +257,21 @@ final class InboxManager: ObservableObject {
     deinit {
         listener?.remove()
     }
+    
+    func deleteMessage(_ message: SmileDropMessage) async {
+        do {
+            try await db.collection("smileDrops")
+                .document(message.id)
+                .delete()
+
+            messages.removeAll { $0.id == message.id }
+
+        } catch {
+            errorMessage = error.localizedDescription
+            print("Could not delete Smile Drop:", error.localizedDescription)
+        }
+    }
+    
 }
 
 //MARK: - APPRECIATION INBOX MANAGER
@@ -369,7 +384,442 @@ final class AppreciationInboxManager: ObservableObject {
     deinit {
         listener?.remove()
     }
+    
+    func deleteAppreciation(
+        _ appreciation: AppreciationMessage
+    ) async {
+        do {
+            try await db.collection("appreciations")
+                .document(appreciation.id)
+                .delete()
+
+            appreciations.removeAll {
+                $0.id == appreciation.id
+            }
+
+        } catch {
+            errorMessage = error.localizedDescription
+            print(
+                "Could not delete appreciation:",
+                error.localizedDescription
+            )
+        }
+    }
 }
+
+
+
+// MARK: - Send Kindness Manager
+
+@MainActor
+final class SendKindnessManager: ObservableObject {
+    @Published var isSending = false
+    @Published var successMessage: String?
+    @Published var errorMessage: String?
+
+    private let db = Firestore.firestore()
+
+    func submitKindness(
+        message: String,
+        senderID: String,
+        senderSmileName: String,
+        senderCountry: String,
+        isCustom: Bool
+    ) async {
+        let cleanMessage = message
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        
+        guard !cleanMessage.isEmpty else {
+            errorMessage = "Please enter a kindness message."
+            return
+        }
+        
+        guard cleanMessage.count <= 200 else {
+            errorMessage = "Your message must be 200 characters or fewer."
+            return
+        }
+        
+        isSending = true
+        errorMessage = nil
+        successMessage = nil
+        
+        //        do {
+        //            try await db.collection("kindnessPool").addDocument(data: [
+        //                "message": cleanMessage,
+        //                "senderID": senderID,
+        //                "senderSmileName": senderSmileName,
+        //                "senderCountry": senderCountry,
+        //                "isCustom": isCustom,
+        //                "status": "available",
+        //                "createdAt": FieldValue.serverTimestamp()
+        //            ])
+        //
+        //            successMessage = "Your Smile Drop is ready to brighten someone's day."
+        //        } catch {
+        //            errorMessage = error.localizedDescription
+        //        }
+        
+        do {
+            let poolDocument = try await db.collection("kindnessPool")
+                .addDocument(data: [
+                    "message": cleanMessage,
+                    "senderID": senderID,
+                    "senderSmileName": senderSmileName,
+                    "senderCountry": senderCountry,
+                    "isCustom": isCustom,
+                    "status": "available",
+                    "createdAt": FieldValue.serverTimestamp()
+                ])
+            
+            try await routeKindnessToWaitingUser(
+                poolDocumentID: poolDocument.documentID,
+                senderID: senderID
+            )
+            
+            successMessage =
+            "Your Smile Drop is ready to brighten someone's day."
+            
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isSending = false
+        
+    }
+    
+    private func routeKindnessToWaitingUser(
+        poolDocumentID: String,
+        senderID: String
+    ) async throws {
+        let waitingSnapshot = try await db.collection("smileRequests")
+            .whereField("status", isEqualTo: "waiting")
+            .getDocuments()
+
+        let eligibleRequests = waitingSnapshot.documents.filter { document in
+            let requesterID = document.data()["requesterID"] as? String
+            return requesterID != nil && requesterID != senderID
+        }
+
+        guard let selectedRequest = eligibleRequests.randomElement() else {
+            // Nobody is waiting right now.
+            // Leave the kindnessPool document as "available".
+            return
+        }
+
+        let requestData = selectedRequest.data()
+
+        guard let requesterID = requestData["requesterID"] as? String else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 10,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "The selected Smile Drop request has no requester ID."
+                ]
+            )
+        }
+
+        let poolReference = db.collection("kindnessPool")
+            .document(poolDocumentID)
+
+        let requestReference = db.collection("smileRequests")
+            .document(selectedRequest.documentID)
+
+        let smileDropReference = db.collection("smileDrops")
+            .document()
+
+        try await db.runTransaction { transaction, errorPointer in
+            do {
+                let poolSnapshot = try transaction.getDocument(poolReference)
+                let latestRequestSnapshot = try transaction.getDocument(
+                    requestReference
+                )
+
+                guard
+                    let poolData = poolSnapshot.data(),
+                    let message = poolData["message"] as? String,
+                    let originalSenderID = poolData["senderID"] as? String
+                else {
+                    throw NSError(
+                        domain: "SmileDrop",
+                        code: 11,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "The kindness message could not be loaded."
+                        ]
+                    )
+                }
+
+                let poolStatus = poolData["status"] as? String
+                let requestStatus =
+                    latestRequestSnapshot.data()?["status"] as? String
+
+                guard poolStatus == "available" else {
+                    throw NSError(
+                        domain: "SmileDrop",
+                        code: 12,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "This Smile Drop has already been used."
+                        ]
+                    )
+                }
+
+                guard requestStatus == "waiting" else {
+                    throw NSError(
+                        domain: "SmileDrop",
+                        code: 13,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "This request has already been matched."
+                        ]
+                    )
+                }
+
+                transaction.setData([
+                    "message": message,
+                    "senderID": originalSenderID,
+                    "senderSmileName":
+                        poolData["senderSmileName"] as? String
+                        ?? "Smile Match",
+                    "senderCountry":
+                        poolData["senderCountry"] as? String
+                        ?? "",
+                    "recipientID": requesterID,
+                    "isRead": false,
+                    "source": "kindnessPool",
+                    "kindnessPoolID": poolDocumentID,
+                    "smileRequestID": selectedRequest.documentID,
+                    "createdAt": FieldValue.serverTimestamp()
+                ], forDocument: smileDropReference)
+
+                transaction.updateData([
+                    "status": "used",
+                    "recipientID": requesterID,
+                    "smileRequestID": selectedRequest.documentID,
+                    "deliveredSmileDropID": smileDropReference.documentID,
+                    "usedAt": FieldValue.serverTimestamp()
+                ], forDocument: poolReference)
+
+                transaction.updateData([
+                    "status": "matched",
+                    "matchedSmileDropID": smileDropReference.documentID,
+                    "kindnessPoolID": poolDocumentID,
+                    "matchedAt": FieldValue.serverTimestamp()
+                ], forDocument: requestReference)
+
+                return nil
+
+            } catch {
+                errorPointer?.pointee = error as NSError
+                return nil
+            }
+        }
+    }
+    
+    
+    
+}
+
+
+// MARK: - Send Kindness View
+
+struct SendKindnessView: View {
+    @EnvironmentObject private var authManager: AuthManager
+
+    @ObservedObject var sendKindnessManager: SendKindnessManager
+
+    @State private var selectedMessage: String?
+    @State private var customMessage = ""
+    @State private var showCustomMessage = false
+
+    private let readyMadeMessages = [
+        "You are stronger than you realize. Keep going.",
+        "You matter, and the world is better with you in it.",
+        "Whatever today brings, you do not have to face it without hope."
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Send a little kindness to someone who may need it.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+
+                    ForEach(readyMadeMessages, id: \.self) { message in
+                        kindnessOption(message)
+                    }
+
+                    customOption
+
+                    if let errorMessage = sendKindnessManager.errorMessage {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+
+                    if let successMessage =
+                        sendKindnessManager.successMessage {
+
+                        Text(successMessage)
+                            .font(.subheadline)
+                            .foregroundStyle(.green)
+                    }
+
+                    Button {
+                        submitSelectedMessage()
+                    } label: {
+                        HStack {
+                            if sendKindnessManager.isSending {
+                                ProgressView()
+                            }
+
+                            Text(
+                                sendKindnessManager.isSending
+                                ? "Sending..."
+                                : "Send Smile Drop"
+                            )
+                            .fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(
+                        sendKindnessManager.isSending ||
+                        currentMessage.isEmpty
+                    )
+                }
+                .padding()
+            }
+            .background(Color.blue.opacity(0.06))
+            .navigationTitle("Send Kindness")
+        }
+    }
+
+    private func kindnessOption(_ message: String) -> some View {
+        Button {
+            selectedMessage = message
+            showCustomMessage = false
+        } label: {
+            HStack(spacing: 14) {
+                Image(
+                    systemName:
+                        selectedMessage == message && !showCustomMessage
+                        ? "checkmark.circle.fill"
+                        : "circle"
+                )
+                .font(.title2)
+
+                Text(message)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.primary)
+
+                Spacer()
+            }
+            .padding()
+            .background(.ultraThinMaterial)
+            .clipShape(
+                RoundedRectangle(cornerRadius: 18)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var customOption: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                selectedMessage = nil
+                showCustomMessage = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(
+                        systemName: showCustomMessage
+                        ? "checkmark.circle.fill"
+                        : "circle"
+                    )
+                    .font(.title2)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Write your own kindness note")
+                            .font(.headline)
+
+                        Text("Keep it kind, supportive, and brief.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+                }
+            }
+            .buttonStyle(.plain)
+
+            if showCustomMessage {
+                TextField(
+                    "Write a short kindness note...",
+                    text: $customMessage,
+                    axis: .vertical
+                )
+                .lineLimit(3...6)
+                .padding()
+                .background(.ultraThinMaterial)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: 14)
+                )
+
+                Text("\(customMessage.count)/200")
+                    .font(.caption)
+                    .foregroundStyle(
+                        customMessage.count > 200
+                        ? .red
+                        : .secondary
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .padding()
+        .background(.ultraThinMaterial)
+        .clipShape(
+            RoundedRectangle(cornerRadius: 18)
+        )
+    }
+
+    private var currentMessage: String {
+        if showCustomMessage {
+            return customMessage
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return selectedMessage ?? ""
+    }
+
+    private func submitSelectedMessage() {
+        guard let userID = authManager.user?.uid else {
+            sendKindnessManager.errorMessage =
+                "You must be signed in."
+            return
+        }
+
+        let message = currentMessage
+
+        Task {
+            await sendKindnessManager.submitKindness(
+                message: message,
+                senderID: userID,
+                senderSmileName: authManager.smileName,
+                senderCountry: authManager.country,
+                isCustom: showCustomMessage
+            )
+
+            if sendKindnessManager.successMessage != nil {
+                selectedMessage = nil
+                customMessage = ""
+                showCustomMessage = false
+            }
+        }
+    }
+}
+
 
 // MARK: - Authentication Gate
 
@@ -591,7 +1041,10 @@ struct SmileDropMainView: View {
     
     @StateObject private var appreciationInboxManager =
         AppreciationInboxManager()
-
+    
+    @StateObject private var sendKindnessManager =
+        SendKindnessManager()
+    
     var body: some View {
         TabView {
             homeTab
@@ -627,10 +1080,15 @@ struct SmileDropMainView: View {
     }
 
     private var sendKindnessTab: some View {
-        Text("Send Kindness")
-            .tabItem {
-                Label("Send Kindness", systemImage: "paperplane")
-            }
+        SendKindnessView(
+            sendKindnessManager: sendKindnessManager
+        )
+        .tabItem {
+            Label(
+                "Send Kindness",
+                systemImage: "paperplane.fill"
+            )
+        }
     }
 
     private var inboxTab: some View {
@@ -1390,6 +1848,7 @@ struct SendSmileDropView: View {
     @State private var recipientFound = false
     @State private var smileDropSent = false
     @State private var selectedMessage: String?
+//    @State private var messageToDelete: SmileDropMessage?
     
     @State private var requestDocumentID: String?
     @State private var recipientID = ""
@@ -1398,6 +1857,11 @@ struct SendSmileDropView: View {
     
     @State private var errorMessage = ""
     @State private var showError = false
+    
+    @State private var showKindnessPoolOptions = false
+    @State private var customMessage = ""
+    @State private var isCustomMessage = false
+    @State private var kindnessSaved = false
     
     private let messageOptions = [
         "You are stronger than you realize. Keep going! 💙",
@@ -1412,6 +1876,10 @@ struct SendSmileDropView: View {
                 
                 if smileDropSent {
                     sentConfirmation
+                } else if kindnessSaved {
+                    kindnessSavedConfirmation
+                } else if showKindnessPoolOptions {
+                    kindnessPoolSelection
                 } else if recipientFound {
                     recipientAndMessageSelection
                 } else if isFindingRecipient {
@@ -1537,6 +2005,13 @@ struct SendSmileDropView: View {
                     .cornerRadius(14)
                 }
                 .buttonStyle(.plain)
+//                .contextMenu {
+//                    Button(role: .destructive) {
+//                        messageToDelete = message
+//                    } label: {
+//                        Label("Delete Smile Drop", systemImage: "trash")
+//                    }
+//                }
             }
             
             Button("Send Smile Drop") {
@@ -1585,6 +2060,223 @@ struct SendSmileDropView: View {
         }
     }
     
+    private var kindnessPoolSelection: some View {
+        VStack(spacing: 20) {
+
+            Text("💙")
+                .font(.system(size: 60))
+
+            Text("No one is waiting right now")
+                .font(.title2.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text(
+                "You can leave a Smile Drop now, and we'll share it with someone who needs encouragement later."
+            )
+            .foregroundColor(.gray)
+            .multilineTextAlignment(.center)
+
+            Text("Choose a message")
+                .font(.headline)
+                .foregroundColor(.navy)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Use only the first 3 ready-made messages
+            ForEach(Array(messageOptions.prefix(3)), id: \.self) { message in
+                Button {
+                    selectedMessage = message
+                    isCustomMessage = false
+                    customMessage = ""
+                } label: {
+                    HStack {
+                        Text(message)
+                            .multilineTextAlignment(.leading)
+                            .foregroundColor(.navy)
+
+                        Spacer()
+
+                        Image(
+                            systemName:
+                                selectedMessage == message &&
+                                !isCustomMessage
+                                ? "checkmark.circle.fill"
+                                : "circle"
+                        )
+                        .foregroundColor(.blue)
+                    }
+                    .padding()
+                    .background(Color.blue.opacity(0.08))
+                    .cornerRadius(14)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Fourth option: custom message
+            Button {
+                selectedMessage = nil
+                isCustomMessage = true
+            } label: {
+                HStack {
+                    Text("Write my own kindness note ✍️")
+                        .foregroundColor(.navy)
+
+                    Spacer()
+
+                    Image(
+                        systemName: isCustomMessage
+                            ? "checkmark.circle.fill"
+                            : "circle"
+                    )
+                    .foregroundColor(.blue)
+                }
+                .padding()
+                .background(Color.blue.opacity(0.08))
+                .cornerRadius(14)
+            }
+            .buttonStyle(.plain)
+
+            if isCustomMessage {
+                TextField(
+                    "Write a short kindness note...",
+                    text: $customMessage,
+                    axis: .vertical
+                )
+                .lineLimit(3...5)
+                .padding()
+                .background(Color.blue.opacity(0.06))
+                .cornerRadius(14)
+
+                Text("\(customMessage.count)/200")
+                    .font(.caption)
+                    .foregroundStyle(
+                        customMessage.count > 200
+                            ? .red
+                            : .secondary
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+
+            Button("Save Smile Drop for Someone") {
+                Task {
+                    await saveToKindnessPool()
+                }
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(
+                poolMessageIsValid
+                    ? Color.blue
+                    : Color.gray.opacity(0.4)
+            )
+            .foregroundColor(.white)
+            .cornerRadius(14)
+            .disabled(!poolMessageIsValid)
+
+            Button("Maybe Later") {
+                dismiss()
+            }
+            .foregroundColor(.gray)
+        }
+    }//Close kindnessPoolSelection variable
+    
+    
+    private var poolMessageIsValid: Bool {
+        if isCustomMessage {
+            let cleanMessage =
+                customMessage.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
+
+            return !cleanMessage.isEmpty &&
+                cleanMessage.count <= 200
+        }
+
+        return selectedMessage != nil
+    }// Close poolMessageIsValid variable
+    
+    
+    @MainActor
+    private func saveToKindnessPool() async {
+        guard let sender = authManager.user else {
+            showErrorMessage("Please sign in again.")
+            return
+        }
+
+        let message: String
+
+        if isCustomMessage {
+            message = customMessage.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        } else {
+            guard let selectedMessage else {
+                showErrorMessage("Please choose a message.")
+                return
+            }
+
+            message = selectedMessage
+        }
+
+        guard !message.isEmpty, message.count <= 200 else {
+            showErrorMessage(
+                "Your kindness note must be between 1 and 200 characters."
+            )
+            return
+        }
+
+        do {
+            try await db.collection("kindnessPool")
+                .addDocument(data: [
+                    "message": message,
+                    "senderID": sender.uid,
+                    "senderSmileName": authManager.smileName,
+                    "senderCountry": authManager.country,
+                    "isCustom": isCustomMessage,
+                    "status": "available",
+                    "createdAt": FieldValue.serverTimestamp()
+                ])
+
+            kindnessSaved = true
+            showKindnessPoolOptions = false
+
+        } catch {
+            showErrorMessage(error.localizedDescription)
+        }
+    }//Close saveToKindnessPool function
+    
+    
+    private var kindnessSavedConfirmation: some View {
+        VStack(spacing: 24) {
+            Text("💙")
+                .font(.system(size: 72))
+
+            Text("Your kindness is waiting!")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+
+            Text(
+                "We'll share your Smile Drop with someone who needs encouragement."
+            )
+            .multilineTextAlignment(.center)
+            .foregroundColor(.gray)
+
+            Button("Done") {
+                dismiss()
+                onFinished()
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(Color.blue)
+            .foregroundColor(.white)
+            .cornerRadius(14)
+        }
+    }//close kindnessSavedConfirmation
+    
+    
+    
     @MainActor
     private func findRecipient() async {
         guard let currentUserID = authManager.user?.uid else {
@@ -1604,15 +2296,16 @@ struct SendSmileDropView: View {
             
             guard let request = snapshot.documents.first(where: { document in
                 let requesterID =
-                document.data()["requesterID"] as? String ?? ""
-                
+                    document.data()["requesterID"] as? String ?? ""
+
                 return !requesterID.isEmpty &&
-                requesterID != currentUserID
+                    requesterID != currentUserID
             }) else {
+
                 isFindingRecipient = false
-                showErrorMessage(
-                    "No one is waiting right now. Please try again later."
-                )
+                showKindnessPoolOptions = true
+                selectedMessage = nil
+
                 return
             }
             
@@ -2050,7 +2743,8 @@ struct InboxView: View {
 
     @State private var selectedAppreciation:
         AppreciationMessage?
-
+    @State private var appreciationToDelete: AppreciationMessage?
+    
     var body: some View {
         NavigationStack {
             Group {
@@ -2138,6 +2832,13 @@ struct InboxView: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        appreciationToDelete = appreciation
+                                    } label: {
+                                        Label("Delete Appreciation", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                         .padding()
@@ -2158,6 +2859,37 @@ struct InboxView: View {
                 )
                 .presentationDetents([.medium])
             }
+            
+            .alert(
+                "Delete Appreciation?",
+                isPresented: Binding(
+                    get: { appreciationToDelete != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            appreciationToDelete = nil
+                        }
+                    }
+                )
+            ) {
+                Button("Cancel", role: .cancel) {
+                    appreciationToDelete = nil
+                }
+
+                Button("Delete", role: .destructive) {
+                    guard let appreciation = appreciationToDelete else {
+                        return
+                    }
+
+                    Task {
+                        await appreciationInboxManager
+                            .deleteAppreciation(appreciation)
+
+                        appreciationToDelete = nil
+                    }
+                }
+            } message: {
+                Text("This appreciation reply will be permanently removed.")
+            }
         }
     }
 }
@@ -2169,6 +2901,7 @@ struct MySmilesView: View {
     @ObservedObject var inboxManager: InboxManager
 
     @State private var selectedMessage: SmileDropMessage?
+    @State private var messageToDelete: SmileDropMessage?
 
     var body: some View {
         NavigationStack {
@@ -2257,6 +2990,13 @@ struct MySmilesView: View {
                                     )
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        messageToDelete = message
+                                    } label: {
+                                        Label("Delete Smile Drop", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                         .padding()
@@ -2272,6 +3012,32 @@ struct MySmilesView: View {
             .sheet(item: $selectedMessage) { message in
                 SmileDropMessageView(message: message)
                     .presentationDetents([.medium, .large])
+            }
+            .alert(
+                "Delete Smile Drop?",
+                isPresented: Binding(
+                    get: { messageToDelete != nil },
+                    set: { isPresented in
+                        if !isPresented {
+                            messageToDelete = nil
+                        }
+                    }
+                )
+            ) {
+                Button("Cancel", role: .cancel) {
+                    messageToDelete = nil
+                }
+
+                Button("Delete", role: .destructive) {
+                    guard let message = messageToDelete else { return }
+
+                    Task {
+                        await inboxManager.deleteMessage(message)
+                        messageToDelete = nil
+                    }
+                }
+            } message: {
+                Text("This Smile Drop will be permanently removed.")
             }
         }
     }
