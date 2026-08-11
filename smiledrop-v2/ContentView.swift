@@ -1858,7 +1858,11 @@ struct SendSmileDropView: View {
     @State private var errorMessage = ""
     @State private var showError = false
     
-
+    @State private var showKindnessPoolOptions = false
+    @State private var customMessage = ""
+    @State private var isCustomMessage = false
+    @State private var kindnessSaved = false
+    
     private let messageOptions = [
         "You are stronger than you realize. Keep going! 💙",
         "I hope something wonderful finds you today. 😊",
@@ -1872,6 +1876,10 @@ struct SendSmileDropView: View {
                 
                 if smileDropSent {
                     sentConfirmation
+                } else if kindnessSaved {
+                    kindnessSavedConfirmation
+                } else if showKindnessPoolOptions {
+                    kindnessPoolSelection
                 } else if recipientFound {
                     recipientAndMessageSelection
                 } else if isFindingRecipient {
@@ -2052,6 +2060,223 @@ struct SendSmileDropView: View {
         }
     }
     
+    private var kindnessPoolSelection: some View {
+        VStack(spacing: 20) {
+
+            Text("💙")
+                .font(.system(size: 60))
+
+            Text("No one is waiting right now")
+                .font(.title2.bold())
+                .foregroundColor(.navy)
+                .multilineTextAlignment(.center)
+
+            Text(
+                "You can leave a Smile Drop now, and we'll share it with someone who needs encouragement later."
+            )
+            .foregroundColor(.gray)
+            .multilineTextAlignment(.center)
+
+            Text("Choose a message")
+                .font(.headline)
+                .foregroundColor(.navy)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Use only the first 3 ready-made messages
+            ForEach(Array(messageOptions.prefix(3)), id: \.self) { message in
+                Button {
+                    selectedMessage = message
+                    isCustomMessage = false
+                    customMessage = ""
+                } label: {
+                    HStack {
+                        Text(message)
+                            .multilineTextAlignment(.leading)
+                            .foregroundColor(.navy)
+
+                        Spacer()
+
+                        Image(
+                            systemName:
+                                selectedMessage == message &&
+                                !isCustomMessage
+                                ? "checkmark.circle.fill"
+                                : "circle"
+                        )
+                        .foregroundColor(.blue)
+                    }
+                    .padding()
+                    .background(Color.blue.opacity(0.08))
+                    .cornerRadius(14)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Fourth option: custom message
+            Button {
+                selectedMessage = nil
+                isCustomMessage = true
+            } label: {
+                HStack {
+                    Text("Write my own kindness note ✍️")
+                        .foregroundColor(.navy)
+
+                    Spacer()
+
+                    Image(
+                        systemName: isCustomMessage
+                            ? "checkmark.circle.fill"
+                            : "circle"
+                    )
+                    .foregroundColor(.blue)
+                }
+                .padding()
+                .background(Color.blue.opacity(0.08))
+                .cornerRadius(14)
+            }
+            .buttonStyle(.plain)
+
+            if isCustomMessage {
+                TextField(
+                    "Write a short kindness note...",
+                    text: $customMessage,
+                    axis: .vertical
+                )
+                .lineLimit(3...5)
+                .padding()
+                .background(Color.blue.opacity(0.06))
+                .cornerRadius(14)
+
+                Text("\(customMessage.count)/200")
+                    .font(.caption)
+                    .foregroundStyle(
+                        customMessage.count > 200
+                            ? .red
+                            : .secondary
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+
+            Button("Save Smile Drop for Someone") {
+                Task {
+                    await saveToKindnessPool()
+                }
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(
+                poolMessageIsValid
+                    ? Color.blue
+                    : Color.gray.opacity(0.4)
+            )
+            .foregroundColor(.white)
+            .cornerRadius(14)
+            .disabled(!poolMessageIsValid)
+
+            Button("Maybe Later") {
+                dismiss()
+            }
+            .foregroundColor(.gray)
+        }
+    }//Close kindnessPoolSelection variable
+    
+    
+    private var poolMessageIsValid: Bool {
+        if isCustomMessage {
+            let cleanMessage =
+                customMessage.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
+
+            return !cleanMessage.isEmpty &&
+                cleanMessage.count <= 200
+        }
+
+        return selectedMessage != nil
+    }// Close poolMessageIsValid variable
+    
+    
+    @MainActor
+    private func saveToKindnessPool() async {
+        guard let sender = authManager.user else {
+            showErrorMessage("Please sign in again.")
+            return
+        }
+
+        let message: String
+
+        if isCustomMessage {
+            message = customMessage.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+        } else {
+            guard let selectedMessage else {
+                showErrorMessage("Please choose a message.")
+                return
+            }
+
+            message = selectedMessage
+        }
+
+        guard !message.isEmpty, message.count <= 200 else {
+            showErrorMessage(
+                "Your kindness note must be between 1 and 200 characters."
+            )
+            return
+        }
+
+        do {
+            try await db.collection("kindnessPool")
+                .addDocument(data: [
+                    "message": message,
+                    "senderID": sender.uid,
+                    "senderSmileName": authManager.smileName,
+                    "senderCountry": authManager.country,
+                    "isCustom": isCustomMessage,
+                    "status": "available",
+                    "createdAt": FieldValue.serverTimestamp()
+                ])
+
+            kindnessSaved = true
+            showKindnessPoolOptions = false
+
+        } catch {
+            showErrorMessage(error.localizedDescription)
+        }
+    }//Close saveToKindnessPool function
+    
+    
+    private var kindnessSavedConfirmation: some View {
+        VStack(spacing: 24) {
+            Text("💙")
+                .font(.system(size: 72))
+
+            Text("Your kindness is waiting!")
+                .font(.title.bold())
+                .foregroundColor(.navy)
+
+            Text(
+                "We'll share your Smile Drop with someone who needs encouragement."
+            )
+            .multilineTextAlignment(.center)
+            .foregroundColor(.gray)
+
+            Button("Done") {
+                dismiss()
+                onFinished()
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(Color.blue)
+            .foregroundColor(.white)
+            .cornerRadius(14)
+        }
+    }//close kindnessSavedConfirmation
+    
+    
+    
     @MainActor
     private func findRecipient() async {
         guard let currentUserID = authManager.user?.uid else {
@@ -2071,15 +2296,16 @@ struct SendSmileDropView: View {
             
             guard let request = snapshot.documents.first(where: { document in
                 let requesterID =
-                document.data()["requesterID"] as? String ?? ""
-                
+                    document.data()["requesterID"] as? String ?? ""
+
                 return !requesterID.isEmpty &&
-                requesterID != currentUserID
+                    requesterID != currentUserID
             }) else {
+
                 isFindingRecipient = false
-                showErrorMessage(
-                    "No one is waiting right now. Please try again later."
-                )
+                showKindnessPoolOptions = true
+                selectedMessage = nil
+
                 return
             }
             
