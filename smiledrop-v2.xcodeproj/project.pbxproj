@@ -39,22 +39,16 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		2093116A2FEDFB16006F0C2B /* smiledrop-v2 */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "smiledrop-v2";
 			sourceTree = "<group>";
 		};
 		2093117C2FEDFB17006F0C2B /* smiledrop-v2Tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "smiledrop-v2Tests";
 			sourceTree = "<group>";
 		};
 		209311862FEDFB17006F0C2B /* smiledrop-v2UITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = "smiledrop-v2UITests";
 			sourceTree = "<group>";
 		};
@@ -269,9 +263,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-smiledrop-v2/Pods-smiledrop-v2-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
