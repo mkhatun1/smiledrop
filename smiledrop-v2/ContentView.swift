@@ -633,9 +633,9 @@ struct SendKindnessView: View {
     @State private var showCustomMessage = false
 
     private let readyMadeMessages = [
-        "You are stronger than you realize. Keep going.",
-        "You matter, and the world is better with you in it.",
-        "Whatever today brings, you do not have to face it without hope."
+        "You are stronger than you realize.Keep going! 💙",
+        "You matter, and the world is better with you in it. ✨",
+        "Whatever today brings, you do not have to face it without hope. 💖"
     ]
 
     var body: some View {
@@ -741,7 +741,7 @@ struct SendKindnessView: View {
                     .font(.title2)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Write your own kindness note")
+                        Text("Write your own kindness note ✍️")
                             .font(.headline)
 
                         Text("Keep it kind, supportive, and brief.")
@@ -1867,7 +1867,7 @@ struct FeelingSelectionCard: View {
 
 
 
-// MARK: HAPPYCARD
+// MARK: HAPPY CARD
 
 struct HappyView: View {
     @Environment(\.dismiss) private var dismiss
@@ -2585,7 +2585,7 @@ struct SendSmileDropView: View {
 
 
 
-// MARK: UNSURECARD
+// MARK: UNSURE CARD
 struct UnsureView: View {
 
     @Environment(\.dismiss) var dismiss
@@ -3408,6 +3408,11 @@ struct AppreciationMessageView: View {
 
 struct ProfileView: View {
     @EnvironmentObject private var authManager: AuthManager
+    
+    @State private var showDeleteConfirmation = false
+    @State private var isDeletingAccount = false
+    @State private var deleteErrorMessage = ""
+    @State private var showDeleteError = false
 
     var body: some View {
         NavigationStack {
@@ -3457,6 +3462,7 @@ struct ProfileView: View {
                         .foregroundColor(.gray)
                         .multilineTextAlignment(.center)
 
+                    
                     Button(role: .destructive) {
                         try? authManager.signOut()
                     } label: {
@@ -3467,11 +3473,64 @@ struct ProfileView: View {
                     }
                     .background(Color.red.opacity(0.1))
                     .cornerRadius(14)
+                    
+                    
+                    Button(role: .destructive) {
+                        showDeleteConfirmation = true
+                    } label: {
+                        HStack {
+                            if isDeletingAccount {
+                                ProgressView()
+                            }
+
+                            Text(
+                                isDeletingAccount
+                                ? "Deleting Account..."
+                                : "Delete Account"
+                            )
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .padding()
+                    }
+                    .disabled(isDeletingAccount)
+                    .background(Color.red.opacity(0.18))
+                    .cornerRadius(14)
+                    
                 }
                 .padding()
             }
             .background(Color.blue.opacity(0.06))
             .navigationTitle("Profile")
+            
+            .confirmationDialog(
+                "Delete Account?",
+                isPresented: $showDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button(
+                    "Permanently Delete Account",
+                    role: .destructive
+                ) {
+                    Task {
+                        await deleteAccount()
+                    }
+                }
+
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    "Your profile and account data will be permanently deleted. This cannot be undone."
+                )
+            }
+            .alert(
+                "Unable to Delete Account",
+                isPresented: $showDeleteError
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteErrorMessage)
+            }
         }
     }
 
@@ -3499,6 +3558,86 @@ struct ProfileView: View {
         }
         .padding()
     }
+    
+    @MainActor
+    private func deleteAccount() async {
+        guard let user = authManager.user else {
+            deleteErrorMessage = "No signed-in account was found."
+            showDeleteError = true
+            return
+        }
+
+        let userID = user.uid
+
+        isDeletingAccount = true
+
+        do {
+            let db = Firestore.firestore()
+
+            // 1. Delete the user's profile.
+            try await db.collection("users")
+                .document(userID)
+                .delete()
+
+            // 2. Delete outstanding Smile Drop requests.
+            let requestSnapshot = try await db.collection("smileRequests")
+                .whereField("requesterID", isEqualTo: userID)
+                .getDocuments()
+
+            for document in requestSnapshot.documents {
+                try await document.reference.delete()
+            }
+
+            // 3. Delete unused kindnessPool messages created by this user.
+            let kindnessSnapshot = try await db.collection("kindnessPool")
+                .whereField("senderID", isEqualTo: userID)
+                .whereField("status", isEqualTo: "available")
+                .getDocuments()
+
+            for document in kindnessSnapshot.documents {
+                try await document.reference.delete()
+            }
+
+            // 4. Delete received Smile Drops belonging to this user.
+            let receivedSmileDrops = try await db.collection("smileDrops")
+                .whereField("recipientID", isEqualTo: userID)
+                .getDocuments()
+
+            for document in receivedSmileDrops.documents {
+                try await document.reference.delete()
+            }
+
+            // 5. Delete appreciations addressed to this user.
+            let receivedAppreciations = try await db
+                .collection("appreciations")
+                .whereField("recipientID", isEqualTo: userID)
+                .getDocuments()
+
+            for document in receivedAppreciations.documents {
+                try await document.reference.delete()
+            }
+
+            // 6. Delete the Firebase Authentication account.
+            try await user.delete()
+
+            isDeletingAccount = false
+
+        } catch {
+            isDeletingAccount = false
+
+            let nsError = error as NSError
+
+            if nsError.code == AuthErrorCode.requiresRecentLogin.rawValue {
+                deleteErrorMessage =
+                    "For security, please sign out, sign back in, and then try deleting your account again."
+            } else {
+                deleteErrorMessage = error.localizedDescription
+            }
+
+            showDeleteError = true
+        }
+    }
+    
 }
 
 
