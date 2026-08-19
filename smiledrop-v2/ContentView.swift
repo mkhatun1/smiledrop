@@ -752,34 +752,75 @@ struct SendKindnessView: View {
             }
             .buttonStyle(.plain)
 
+//            if showCustomMessage {
+//                TextField(
+//                    "Write a short kindness note...",
+//                    text: $customMessage,
+//                    axis: .vertical
+//                )
+//                .lineLimit(3...6)
+//                .padding()
+//                .background(.ultraThinMaterial)
+//                .clipShape(
+//                    RoundedRectangle(cornerRadius: 14)
+//                )
+//
+//                Text("\(customMessage.count)/200")
+//                    .font(.caption)
+//                    .foregroundStyle(
+//                        customMessage.count > 200
+//                        ? .red
+//                        : .secondary
+//                    )
+//                    .frame(maxWidth: .infinity, alignment: .trailing)
+//            }
+            
+            //------------
+            
             if showCustomMessage {
-                TextField(
-                    "Write a short kindness note...",
-                    text: $customMessage,
-                    axis: .vertical
-                )
-                .lineLimit(3...6)
-                .padding()
-                .background(.ultraThinMaterial)
-                .clipShape(
-                    RoundedRectangle(cornerRadius: 14)
-                )
 
-                Text("\(customMessage.count)/200")
-                    .font(.caption)
-                    .foregroundStyle(
-                        customMessage.count > 200
-                        ? .red
-                        : .secondary
+                VStack(alignment: .leading, spacing: 8) {
+
+                    Text(
+                        "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    TextField(
+                        "Write a short kindness note...",
+                        text: $customMessage,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...5)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 14)
+                    )
+
+                    Text("\(customMessage.count)/200")
+                        .font(.caption)
+                        .foregroundStyle(
+                            customMessage.count > 200
+                                ? .red
+                                : .secondary
+                        )
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .trailing
+                        )
+                }
             }
+            
+            //--------------
+            
         }
-        .padding()
-        .background(.ultraThinMaterial)
-        .clipShape(
-            RoundedRectangle(cornerRadius: 18)
-        )
+//        .padding()
+//        .background(.ultraThinMaterial)
+//        .clipShape(
+//            RoundedRectangle(cornerRadius: 18)
+//        )
     }
 
     private var currentMessage: String {
