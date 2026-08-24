@@ -2286,7 +2286,14 @@ struct SmileDropMessageView: View {
 
     @EnvironmentObject private var authManager: AuthManager
     @Environment(\.dismiss) private var dismiss
+    
+    @State private var showSafetyOptions = false
+    @State private var showReportReasons = false
+    @State private var showBlockConfirmation = false
 
+    @State private var safetyMessage = ""
+    @State private var showSafetyResult = false
+    
     @StateObject private var appreciationManager =
         AppreciationManager()
 
@@ -2324,8 +2331,45 @@ struct SmileDropMessageView: View {
                         .clipShape(
                             RoundedRectangle(cornerRadius: 18)
                         )
-
+                    
                     appreciationSection
+                    
+                    //adding report/block user button for safety
+                    
+                    Button {
+                        showSafetyOptions = true
+                    } label: {
+                        Label(
+                            "Safety Options",
+                            systemImage: "shield"
+                        )
+                        .font(.subheadline)
+                    }
+                    .foregroundStyle(.secondary)// -> report user code ends here
+
+                    //add block sender dialog
+                    .confirmationDialog(
+                        "Safety Options",
+                        isPresented: $showSafetyOptions,
+                        titleVisibility: .visible
+                    ) {
+
+                        Button("Report This Smile Drop") {
+                            showReportReasons = true
+                        }
+
+                        Button(
+                            "Block Sender",
+                            role: .destructive
+                        ) {
+                            showBlockConfirmation = true
+                        }
+
+                        Button("Cancel", role: .cancel) {}
+                    }
+                    
+                    //end block sender
+                    
                 }
                 .padding()
             }
