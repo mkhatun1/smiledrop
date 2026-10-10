@@ -426,16 +426,14 @@ final class SendKindnessManager: ObservableObject {
         senderCountry: String,
         isCustom: Bool
     ) async {
-        let cleanMessage = message
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         
-        guard !cleanMessage.isEmpty else {
-            errorMessage = "Please enter a kindness message."
-            return
-        }
-        
-        guard cleanMessage.count <= 200 else {
-            errorMessage = "Your message must be 200 characters or fewer."
+        let cleanMessage: String
+
+        do {
+            cleanMessage = try SafetyService.shared
+                .validateKindnessMessage(message)
+        } catch {
+            errorMessage = error.localizedDescription
             return
         }
         
@@ -494,16 +492,52 @@ final class SendKindnessManager: ObservableObject {
             .whereField("status", isEqualTo: "waiting")
             .getDocuments()
 
-        let eligibleRequests = waitingSnapshot.documents.filter { document in
-            let requesterID = document.data()["requesterID"] as? String
-            return requesterID != nil && requesterID != senderID
+//        let eligibleRequests = waitingSnapshot.documents.filter { document in
+//            let requesterID = document.data()["requesterID"] as? String
+//            return requesterID != nil && requesterID != senderID
+//        }
+//        guard let selectedRequest = eligibleRequests.randomElement() else {
+//            // Nobody is waiting right now.
+//            // Leave the kindnessPool document as "available".
+//            return
+//        }
+
+        //replacing the above elibilerequester with updated code to reflect blocked users
+        var eligibleRequests: [QueryDocumentSnapshot] = []
+
+        for document in waitingSnapshot.documents {
+
+            guard let requesterID =
+                    document.data()["requesterID"] as? String
+            else {
+                continue
+            }
+
+            guard requesterID != senderID else {
+                continue
+            }
+
+            let blocked =
+                try await SafetyService.shared.usersAreBlocked(
+                    userA: senderID,
+                    userB: requesterID
+                )
+
+            if !blocked {
+                eligibleRequests.append(document)
+            }
         }
 
-        guard let selectedRequest = eligibleRequests.randomElement() else {
-            // Nobody is waiting right now.
-            // Leave the kindnessPool document as "available".
+        guard let selectedRequest =
+                eligibleRequests.randomElement()
+        else {
+            // Nobody eligible is currently waiting.
+            // Leave the kindnessPool message available.
             return
-        }
+        }//----------------
+        
+        
+       
 
         let requestData = selectedRequest.data()
 
@@ -703,26 +737,32 @@ struct SendKindnessView: View {
             showCustomMessage = false
         } label: {
             HStack(spacing: 14) {
+                Text(message)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(.primary)
+
+                Spacer()
+                
                 Image(
                     systemName:
                         selectedMessage == message && !showCustomMessage
                         ? "checkmark.circle.fill"
                         : "circle"
                 )
-                .font(.title2)
+//                .font(.title2)
+                .foregroundColor(.blue)
 
-                Text(message)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(.primary)
 
-                Spacer()
-            }
+            }//close HStack
+            
             .padding()
-            .background(.ultraThinMaterial)
-            .clipShape(
-                RoundedRectangle(cornerRadius: 18)
-            )
-        }
+//            .background(.ultraThinMaterial)
+            .background(Color.blue.opacity(0.08))
+//            .clipShape(
+//                RoundedRectangle(cornerRadius: 14)
+//            )
+            .cornerRadius(14)
+        }//close label
         .buttonStyle(.plain)
     }
 
@@ -733,56 +773,66 @@ struct SendKindnessView: View {
                 showCustomMessage = true
             } label: {
                 HStack(spacing: 14) {
+                    Text("Write your own kindness note ✍️")
+                    //                        .font(.headline)
+                        .foregroundColor(.navy)
+                    
+                    Spacer()
+                    
                     Image(
                         systemName: showCustomMessage
                         ? "checkmark.circle.fill"
                         : "circle"
                     )
-                    .font(.title2)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Write your own kindness note ✍️")
-                            .font(.headline)
-
-                        Text("Keep it kind, supportive, and brief.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-                }
-            }
-            .buttonStyle(.plain)
-
-            if showCustomMessage {
-                TextField(
-                    "Write a short kindness note...",
-                    text: $customMessage,
-                    axis: .vertical
-                )
-                .lineLimit(3...6)
+                    //                    .font(.title2)
+                    .foregroundColor(.blue)
+                }//close HStack
                 .padding()
-                .background(.ultraThinMaterial)
-                .clipShape(
-                    RoundedRectangle(cornerRadius: 14)
-                )
+                .background(Color.blue.opacity(0.08))
+                .cornerRadius(14)
+            }//close label
+            .buttonStyle(.plain)
+            
+            if showCustomMessage {
 
-                Text("\(customMessage.count)/200")
-                    .font(.caption)
-                    .foregroundStyle(
-                        customMessage.count > 200
-                        ? .red
-                        : .secondary
+                VStack(alignment: .leading, spacing: 8) {
+
+                    Text(
+                        "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        }
-        .padding()
-        .background(.ultraThinMaterial)
-        .clipShape(
-            RoundedRectangle(cornerRadius: 18)
-        )
-    }
+                    .font(.caption)
+//                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.red)//changing text color to red
+
+                    TextField(
+                        "Write a short kindness note...",
+                        text: $customMessage,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...5)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 14)
+                    )
+
+                    Text("\(customMessage.count)/200")
+                        .font(.caption)
+                        .foregroundStyle(
+                            customMessage.count > 200
+                                ? .red
+                                : .secondary
+                        )
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .trailing
+                        )
+                }//close VStack
+            }//close If clause
+            
+        }//close VStack
+            
+    }//close customOption Variable
 
     private var currentMessage: String {
         if showCustomMessage {
@@ -791,7 +841,7 @@ struct SendKindnessView: View {
         }
 
         return selectedMessage ?? ""
-    }
+    }//close currentMessage Variable
 
     private func submitSelectedMessage() {
         guard let userID = authManager.user?.uid else {
@@ -815,10 +865,10 @@ struct SendKindnessView: View {
                 selectedMessage = nil
                 customMessage = ""
                 showCustomMessage = false
-            }
-        }
-    }
-}
+            }//close If clause
+        }//close Task
+    }//close submitSelectedMessage function
+}//close SendKindnessView View
 
 
 // MARK: - Authentication Gate
@@ -1621,21 +1671,56 @@ struct HomeView: View {
                 .limit(to: 25)
                 .getDocuments()
 
-            // Do not send someone's own pooled Smile Drop back to them.
-            let eligibleMessages = snapshot.documents.filter { document in
+//            // Do not send someone's own pooled Smile Drop back to them.
+//            let eligibleMessages = snapshot.documents.filter { document in
+//                let senderID =
+//                    document.data()["senderID"] as? String ?? ""
+//
+//                return !senderID.isEmpty &&
+//                       senderID != requesterID
+//            }
+//
+//            guard let selectedPoolMessage =
+//                    eligibleMessages.randomElement()
+//            else {
+//                print("No pooled Smile Drops currently available.")
+//                return
+//            }
+            
+            //adding updated code to refelect blocked user cheking
+            var eligibleMessages: [QueryDocumentSnapshot] = []
+
+            for document in snapshot.documents {
+
                 let senderID =
                     document.data()["senderID"] as? String ?? ""
 
-                return !senderID.isEmpty &&
-                       senderID != requesterID
+                guard
+                    !senderID.isEmpty,
+                    senderID != requesterID
+                else {
+                    continue
+                }
+
+                let blocked =
+                    try await SafetyService.shared.usersAreBlocked(
+                        userA: requesterID,
+                        userB: senderID
+                    )
+
+                if !blocked {
+                    eligibleMessages.append(document)
+                }
             }
 
             guard let selectedPoolMessage =
                     eligibleMessages.randomElement()
             else {
-                print("No pooled Smile Drops currently available.")
+                print(
+                    "No eligible pooled Smile Drops are available."
+                )
                 return
-            }
+            }//------
 
             let poolReference = db.collection("kindnessPool")
                 .document(selectedPoolMessage.documentID)
@@ -2294,24 +2379,40 @@ struct SendSmileDropView: View {
             .buttonStyle(.plain)
 
             if isCustomMessage {
-                TextField(
-                    "Write a short kindness note...",
-                    text: $customMessage,
-                    axis: .vertical
-                )
-                .lineLimit(3...5)
-                .padding()
-                .background(Color.blue.opacity(0.06))
-                .cornerRadius(14)
 
-                Text("\(customMessage.count)/200")
-                    .font(.caption)
-                    .foregroundStyle(
-                        customMessage.count > 200
-                            ? .red
-                            : .secondary
+                VStack(alignment: .leading, spacing: 8) {
+
+                    Text(
+                        "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .font(.caption)
+//                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.red)//changing text color to red
+
+                    TextField(
+                        "Write a short kindness note...",
+                        text: $customMessage,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...5)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 14)
+                    )
+
+                    Text("\(customMessage.count)/200")
+                        .font(.caption)
+                        .foregroundStyle(
+                            customMessage.count > 200
+                                ? .red
+                                : .secondary
+                        )
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .trailing
+                        )
+                }
             }
 
             Button("Save Smile Drop for Someone") {
@@ -2361,25 +2462,26 @@ struct SendSmileDropView: View {
             return
         }
 
-        let message: String
+        let rawMessage: String
 
         if isCustomMessage {
-            message = customMessage.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )
+            rawMessage = customMessage
         } else {
             guard let selectedMessage else {
                 showErrorMessage("Please choose a message.")
                 return
             }
 
-            message = selectedMessage
+            rawMessage = selectedMessage
         }
 
-        guard !message.isEmpty, message.count <= 200 else {
-            showErrorMessage(
-                "Your kindness note must be between 1 and 200 characters."
-            )
+        let message: String
+
+        do {
+            message = try SafetyService.shared
+                .validateKindnessMessage(rawMessage)
+        } catch {
+            showErrorMessage(error.localizedDescription)
             return
         }
 
@@ -2451,18 +2553,38 @@ struct SendSmileDropView: View {
                 .limit(to: 25)
                 .getDocuments()
             
-            guard let request = snapshot.documents.first(where: { document in
+            
+            var eligibleRequests: [QueryDocumentSnapshot] = []
+            
+            // filter block relationships
+            
+            for document in snapshot.documents {
+
                 let requesterID =
                     document.data()["requesterID"] as? String ?? ""
 
-                return !requesterID.isEmpty &&
+                guard
+                    !requesterID.isEmpty,
                     requesterID != currentUserID
-            }) else {
+                else {
+                    continue
+                }
 
+                let blocked =
+                    try await SafetyService.shared.usersAreBlocked(
+                        userA: currentUserID,
+                        userB: requesterID
+                    )
+
+                if !blocked {
+                    eligibleRequests.append(document)
+                }
+            }
+
+            guard let request = eligibleRequests.randomElement() else {
                 isFindingRecipient = false
                 showKindnessPoolOptions = true
                 selectedMessage = nil
-
                 return
             }
             
@@ -3209,7 +3331,13 @@ struct SmileDropMessageView: View {
 
     @EnvironmentObject private var authManager: AuthManager
     @Environment(\.dismiss) private var dismiss
-
+    
+    @State private var showSafetyOptions = false
+    @State private var showReportReasons = false
+    @State private var showBlockConfirmation = false
+    @State private var safetyMessage = ""
+    @State private var showSafetyResult = false
+    
     @StateObject private var appreciationManager =
         AppreciationManager()
 
@@ -3247,8 +3375,92 @@ struct SmileDropMessageView: View {
                         .clipShape(
                             RoundedRectangle(cornerRadius: 18)
                         )
-
+                    
                     appreciationSection
+                    
+                    //adding report/block user button for safety
+                    
+                    Button {
+                        showSafetyOptions = true
+                    } label: {
+                        Label(
+                            "Safety Options",
+                            systemImage: "shield"
+                        )
+                        .font(.subheadline)
+                    }
+                    .foregroundStyle(.secondary)// -> report user code ends here
+
+                    //add block sender dialog
+                    .confirmationDialog(
+                        "Safety Options",
+                        isPresented: $showSafetyOptions,
+                        titleVisibility: .visible
+                    ) {
+
+                        Button("Report This Smile Drop") {
+                            showReportReasons = true
+                        }
+
+                        Button(
+                            "Block Sender",
+                            role: .destructive
+                        ) {
+                            showBlockConfirmation = true
+                        }
+
+                        Button("Cancel", role: .cancel) {}
+                    }
+                    
+                    //end block sender
+                    
+                    //provide reasons for blocking the user
+                    
+                    .confirmationDialog(
+                        "Why are you reporting this message?",
+                        isPresented: $showReportReasons,
+                        titleVisibility: .visible
+                    ) {
+                        ForEach(ReportReason.allCases) { reason in
+                            Button(reason.rawValue) {
+                                Task {
+                                    await reportMessage(reason)
+                                }
+                            }
+                        }
+
+                        Button("Cancel", role: .cancel) {}
+                    }//close the block user confirmation code
+                    
+                    //--------block sender------------
+                    .alert(
+                        "Block this sender?",
+                        isPresented: $showBlockConfirmation
+                    ) {
+                        Button("Cancel", role: .cancel) {}
+
+                        Button("Block", role: .destructive) {
+                            Task {
+                                await blockSender()
+                            }
+                        }
+
+                    } message: {
+                        Text(
+                            "Smile Drop will prevent future matches between you and this person."
+                        )
+                    }//close block sender with the above text
+                    
+                    //add safety message alert
+                    .alert(
+                        "Smile Drop",
+                        isPresented: $showSafetyResult
+                    ) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(safetyMessage)
+                    }//close safetymessage alert
+                    
                 }
                 .padding()
             }
@@ -3352,6 +3564,50 @@ struct SmileDropMessageView: View {
             )
         }
     }
+    
+    //add report user function
+    @MainActor
+    private func reportMessage(
+        _ reason: ReportReason
+    ) async {
+        do {
+            try await SafetyService.shared.reportSmileDrop(
+                smileDrop: message,
+                reason: reason
+            )
+
+            safetyMessage =
+                "Thank you. Your report has been submitted for review."
+
+            showSafetyResult = true
+
+        } catch {
+            safetyMessage =
+                "We couldn't submit the report. Please try again."
+
+            showSafetyResult = true
+        }
+    }// close report user function
+    
+    //add block sender function
+    @MainActor
+    private func blockSender() async {
+        do {
+            try await SafetyService.shared.blockUser(
+                blockedUserID: message.senderID
+            )
+
+            safetyMessage = "This sender has been blocked."
+            showSafetyResult = true
+
+        } catch {
+            safetyMessage =
+                "We couldn't block this sender. Please try again."
+
+            showSafetyResult = true
+        }
+    }//close block sender
+    
 }
 
 
@@ -3462,6 +3718,60 @@ struct ProfileView: View {
                         .foregroundColor(.gray)
                         .multilineTextAlignment(.center)
 
+                    //adding safety card
+                    VStack(alignment: .leading, spacing: 12) {
+
+                        Label(
+                            "Safety & Community",
+                            systemImage: "shield.checkered"
+                        )
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+
+                        Text(
+                            """
+                            Smile Drop is a kindness-only community. \
+                            Harassment, hate, sexual content, threats, \
+                            scams, and attempts to exchange personal \
+                            contact information are not allowed.
+                            """
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 18)
+                    )
+                    //------------close safety card----------
+                    
+                    //-------add support email-----
+                    Link(
+                        destination: URL(
+                            string: "mailto:intellectllc.lv@gmail.com"
+                        )!
+                    ) {
+                        HStack {
+                            Image(systemName: "envelope")
+                                .foregroundStyle(.blue)
+
+                            Text("Contact Smile Drop Support")
+                                .foregroundStyle(.primary)
+
+                            Spacer()
+
+                            Image(systemName: "arrow.up.right")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding()
+                        .background(.ultraThinMaterial)
+                        .clipShape(
+                            RoundedRectangle(cornerRadius: 18)
+                        )
+                    }//---close support email
+                    
                     
                     Button(role: .destructive) {
                         try? authManager.signOut()
