@@ -426,16 +426,14 @@ final class SendKindnessManager: ObservableObject {
         senderCountry: String,
         isCustom: Bool
     ) async {
-        let cleanMessage = message
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         
-        guard !cleanMessage.isEmpty else {
-            errorMessage = "Please enter a kindness message."
-            return
-        }
-        
-        guard cleanMessage.count <= 200 else {
-            errorMessage = "Your message must be 200 characters or fewer."
+        let cleanMessage: String
+
+        do {
+            cleanMessage = try SafetyService.shared
+                .validateKindnessMessage(message)
+        } catch {
+            errorMessage = error.localizedDescription
             return
         }
         
@@ -744,7 +742,7 @@ struct SendKindnessView: View {
                         Text("Write your own kindness note ✍️")
                             .font(.headline)
 
-                        Text("Keep it kind, supportive, and brief.")
+                        Text("Keep it kind, supportive, and brief. Don't include contact information, threats, sexual content, harassment, or hate.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -754,34 +752,75 @@ struct SendKindnessView: View {
             }
             .buttonStyle(.plain)
 
+//            if showCustomMessage {
+//                TextField(
+//                    "Write a short kindness note...",
+//                    text: $customMessage,
+//                    axis: .vertical
+//                )
+//                .lineLimit(3...6)
+//                .padding()
+//                .background(.ultraThinMaterial)
+//                .clipShape(
+//                    RoundedRectangle(cornerRadius: 14)
+//                )
+//
+//                Text("\(customMessage.count)/200")
+//                    .font(.caption)
+//                    .foregroundStyle(
+//                        customMessage.count > 200
+//                        ? .red
+//                        : .secondary
+//                    )
+//                    .frame(maxWidth: .infinity, alignment: .trailing)
+//            }
+            
+            //------------
+            
             if showCustomMessage {
-                TextField(
-                    "Write a short kindness note...",
-                    text: $customMessage,
-                    axis: .vertical
-                )
-                .lineLimit(3...6)
-                .padding()
-                .background(.ultraThinMaterial)
-                .clipShape(
-                    RoundedRectangle(cornerRadius: 14)
-                )
 
-                Text("\(customMessage.count)/200")
-                    .font(.caption)
-                    .foregroundStyle(
-                        customMessage.count > 200
-                        ? .red
-                        : .secondary
+                VStack(alignment: .leading, spacing: 8) {
+
+                    Text(
+                        "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    TextField(
+                        "Write a short kindness note...",
+                        text: $customMessage,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...5)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 14)
+                    )
+
+                    Text("\(customMessage.count)/200")
+                        .font(.caption)
+                        .foregroundStyle(
+                            customMessage.count > 200
+                                ? .red
+                                : .secondary
+                        )
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .trailing
+                        )
+                }
             }
+            
+            //--------------
+            
         }
-        .padding()
-        .background(.ultraThinMaterial)
-        .clipShape(
-            RoundedRectangle(cornerRadius: 18)
-        )
+//        .padding()
+//        .background(.ultraThinMaterial)
+//        .clipShape(
+//            RoundedRectangle(cornerRadius: 18)
+//        )
     }
 
     private var currentMessage: String {
@@ -2294,24 +2333,39 @@ struct SendSmileDropView: View {
             .buttonStyle(.plain)
 
             if isCustomMessage {
-                TextField(
-                    "Write a short kindness note...",
-                    text: $customMessage,
-                    axis: .vertical
-                )
-                .lineLimit(3...5)
-                .padding()
-                .background(Color.blue.opacity(0.06))
-                .cornerRadius(14)
 
-                Text("\(customMessage.count)/200")
-                    .font(.caption)
-                    .foregroundStyle(
-                        customMessage.count > 200
-                            ? .red
-                            : .secondary
+                VStack(alignment: .leading, spacing: 8) {
+
+                    Text(
+                        "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    TextField(
+                        "Write a short kindness note...",
+                        text: $customMessage,
+                        axis: .vertical
+                    )
+                    .lineLimit(3...5)
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 14)
+                    )
+
+                    Text("\(customMessage.count)/200")
+                        .font(.caption)
+                        .foregroundStyle(
+                            customMessage.count > 200
+                                ? .red
+                                : .secondary
+                        )
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .trailing
+                        )
+                }
             }
 
             Button("Save Smile Drop for Someone") {
@@ -2361,25 +2415,26 @@ struct SendSmileDropView: View {
             return
         }
 
-        let message: String
+        let rawMessage: String
 
         if isCustomMessage {
-            message = customMessage.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )
+            rawMessage = customMessage
         } else {
             guard let selectedMessage else {
                 showErrorMessage("Please choose a message.")
                 return
             }
 
-            message = selectedMessage
+            rawMessage = selectedMessage
         }
 
-        guard !message.isEmpty, message.count <= 200 else {
-            showErrorMessage(
-                "Your kindness note must be between 1 and 200 characters."
-            )
+        let message: String
+
+        do {
+            message = try SafetyService.shared
+                .validateKindnessMessage(rawMessage)
+        } catch {
+            showErrorMessage(error.localizedDescription)
             return
         }
 
