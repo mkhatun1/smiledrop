@@ -815,7 +815,6 @@ struct SendKindnessView: View {
                 )
             }
             .buttonStyle(.plain)
-
             if showCustomMessage {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(
@@ -2404,9 +2403,7 @@ struct SendSmileDropView: View {
                         "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
                     .font(.caption)
-                    .font(.caption)
                     .foregroundStyle(.red)
-                    
 
                     TextField(
                         "Write a short kindness note...",
