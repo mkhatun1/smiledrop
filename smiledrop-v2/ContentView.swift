@@ -31,6 +31,7 @@ final class AuthManager: ObservableObject {
                     //----
                     
                     await self.loadProfile(for: user.uid)
+                    guard self.user?.uid == user.uid else { return }
                 } else {
                     
                     //adding test code
@@ -88,10 +89,12 @@ final class AuthManager: ObservableObject {
             let snapshot = try await db.collection("users").document(uid).getDocument()
             let data = snapshot.data()
 
+            guard user?.uid == uid else { return }
             smileName = data?["smileName"] as? String ?? ""
             country = data?["country"] as? String ?? ""
             hasCompletedProfile = !smileName.isEmpty
         } catch {
+            guard user?.uid == uid else { return }
             smileName = ""
             country = ""
             hasCompletedProfile = false
@@ -149,13 +152,28 @@ final class AuthManager: ObservableObject {
         country = ""
     }
 }
+//-------------------__
+
+//MARK: - MESSAGE IDENTIFIER
+struct SmileDropMessage: Identifiable {
+    let id: String
+    let senderID: String
+    let senderSmileName: String
+    let senderCountry: String
+    let message: String
+    let requestID: String
+    let isRead: Bool
+    let createdAt: Date?
+}
+
+//-----------------
 
 
 // MARK: INBOXVIEW MANAGER
 
 @MainActor
 final class InboxManager: ObservableObject {
-    @Published var messages: [SmileDropMessage] = []
+@Published var messages: [SmileDropMessage] = []
     @Published var isLoading = true
     @Published var errorMessage: String?
     
@@ -252,6 +270,9 @@ final class InboxManager: ObservableObject {
     func stopListening() {
         listener?.remove()
         listener = nil
+        messages = []
+        isLoading = false
+        errorMessage = nil
     }
 
     deinit {
@@ -766,6 +787,8 @@ struct SendKindnessView: View {
         .buttonStyle(.plain)
     }
 
+//    -------------------------
+    
     private var customOption: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
@@ -774,35 +797,31 @@ struct SendKindnessView: View {
             } label: {
                 HStack(spacing: 14) {
                     Text("Write your own kindness note ✍️")
-                    //                        .font(.headline)
-                        .foregroundColor(.navy)
-                    
+                        .foregroundStyle(.primary)
+
                     Spacer()
-                    
+
                     Image(
                         systemName: showCustomMessage
-                        ? "checkmark.circle.fill"
-                        : "circle"
+                            ? "checkmark.circle.fill"
+                            : "circle"
                     )
-                    //                    .font(.title2)
-                    .foregroundColor(.blue)
-                }//close HStack
+                    .foregroundStyle(.blue)
+                }
                 .padding()
                 .background(Color.blue.opacity(0.08))
-                .cornerRadius(14)
-            }//close label
+                .clipShape(
+                    RoundedRectangle(cornerRadius: 14)
+                )
+            }
             .buttonStyle(.plain)
-            
             if showCustomMessage {
-
                 VStack(alignment: .leading, spacing: 8) {
-
                     Text(
                         "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
                     .font(.caption)
-//                    .foregroundStyle(.secondary)
-                    .foregroundStyle(.red)//changing text color to red
+                    .foregroundStyle(.red)
 
                     TextField(
                         "Write a short kindness note...",
@@ -820,19 +839,17 @@ struct SendKindnessView: View {
                         .font(.caption)
                         .foregroundStyle(
                             customMessage.count > 200
-                                ? .red
-                                : .secondary
+                                ? Color.red
+                                : Color.secondary
                         )
                         .frame(
                             maxWidth: .infinity,
                             alignment: .trailing
                         )
-                }//close VStack
-            }//close If clause
-            
-        }//close VStack
-            
-    }//close customOption Variable
+                }
+            }
+        }
+    }
 
     private var currentMessage: String {
         if showCustomMessage {
@@ -897,7 +914,7 @@ struct ContentView: View {
 }
 
 
-
+//-----------close customOptions variable
 
 // MARK: - Smile Name Onboarding
 
@@ -1506,7 +1523,7 @@ struct HomeView: View {
                     .padding(.top, 20)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Good morning! 💙")
+                    Text("Hi There! 💙")
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .foregroundColor(.navy)
 
@@ -2386,8 +2403,7 @@ struct SendSmileDropView: View {
                         "Keep it kind. Don't include contact information, threats, sexual content, harassment, or hate."
                     )
                     .font(.caption)
-//                    .foregroundStyle(.secondary)
-                    .foregroundStyle(.red)//changing text color to red
+                    .foregroundStyle(.red)
 
                     TextField(
                         "Write a short kindness note...",
@@ -2911,17 +2927,7 @@ struct MatchFoundCard: View {
 
 
 
-//MARK: - MESSAGE IDENTIFIER
-struct SmileDropMessage: Identifiable {
-    let id: String
-    let senderID: String
-    let senderSmileName: String
-    let senderCountry: String
-    let message: String
-    let requestID: String
-    let isRead: Bool
-    let createdAt: Date?
-}
+
 
 //MARK: - APPRECIATION INDENTIFIER
 struct AppreciationMessage: Identifiable {
