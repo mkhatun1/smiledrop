@@ -1524,7 +1524,7 @@ struct HomeView: View {
                     .padding(.top, 20)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Good morning! 💙")
+                    Text("Hi There! 💙")
                         .font(.system(size: 38, weight: .bold, design: .rounded))
                         .foregroundColor(.navy)
 
