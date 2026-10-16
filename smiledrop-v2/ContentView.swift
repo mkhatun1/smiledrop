@@ -3341,6 +3341,8 @@ struct SmileDropMessageView: View {
     @State private var showSafetyOptions = false
     @State private var showReportReasons = false
     @State private var showBlockConfirmation = false
+
+features/report-user
     @State private var safetyMessage = ""
     @State private var showSafetyResult = false
     
@@ -3419,7 +3421,7 @@ struct SmileDropMessageView: View {
                     }
                     
                     //end block sender
-                    
+
                     //provide reasons for blocking the user
                     
                     .confirmationDialog(
@@ -3467,6 +3469,7 @@ struct SmileDropMessageView: View {
                         Text(safetyMessage)
                     }//close safetymessage alert
                     
+features/report-user
                 }
                 .padding()
             }
