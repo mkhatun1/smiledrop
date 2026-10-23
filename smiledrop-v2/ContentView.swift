@@ -3342,7 +3342,7 @@ struct SmileDropMessageView: View {
     @State private var showReportReasons = false
     @State private var showBlockConfirmation = false
 
-features/report-user
+//features/report-user
     @State private var safetyMessage = ""
     @State private var showSafetyResult = false
     
@@ -3469,7 +3469,7 @@ features/report-user
                         Text(safetyMessage)
                     }//close safetymessage alert
                     
-features/report-user
+//features/report-user
                 }
                 .padding()
             }
