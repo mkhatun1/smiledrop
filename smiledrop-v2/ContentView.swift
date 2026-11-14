@@ -1397,23 +1397,23 @@ struct HomeView: View {
             .padding(.bottom, 30)
         }
         .background(Color.blue.opacity(0.06))
-        .alert(
-            "Would you like us to find your Smile Match? 💙",
-            isPresented: $showSmileMatchPrompt
-        ) {
-            Button("Yes, find my Smile Match") {
-                beginMatchSearch()
-            }
-
-            Button("Maybe later", role: .cancel) {
-                selectedFeeling = nil
-            }
-        } message: {
-            Text("""
-            We'll reach out to someone who might send you a few \
-            words of encouragement.
-            """)
-        }
+//        .alert(
+//            "Would you like us to find your Smile Match? 💙",
+//            isPresented: $showSmileMatchPrompt
+//        ) {
+//            Button("Yes, find my Smile Match") {
+//                beginMatchSearch()
+//            }
+//
+//            Button("Maybe later", role: .cancel) {
+//                selectedFeeling = nil
+//            }
+//        } message: {
+//            Text("""
+//            We'll reach out to someone who might send you a few \
+//            words of encouragement.
+//            """)
+//        }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
 
@@ -1427,15 +1427,17 @@ struct HomeView: View {
                 .presentationDetents([.medium])
                 
             case .low:
-                LowView(
-                    showSmileMatchPrompt: $showSmileMatchPrompt
-                )
+                LowView {
+                    activeSheet = nil
+                    beginMatchSearch()
+                }
                 .presentationDetents([.medium])
 
             case .unsure:
-                UnsureView(
-                    showSmileMatchPrompt: $showSmileMatchPrompt
-                )
+                UnsureView {
+                    activeSheet = nil
+                    beginMatchSearch()
+                }
                 .presentationDetents([.medium])
 
             case .sendSmileDrop:
@@ -2230,7 +2232,7 @@ struct SendSmileDropView: View {
 struct LowView: View {
     @Environment(\.dismiss) private var dismiss
 
-    @Binding var showSmileMatchPrompt: Bool
+    let onFindSmileMatch: () -> Void
 
     var body: some View {
         VStack(spacing: 24) {
@@ -2247,10 +2249,7 @@ struct LowView: View {
 
             Button("Find my Smile Match") {
                 dismiss()
-
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showSmileMatchPrompt = true
-                }
+                onFindSmileMatch()
             }
             .font(.headline)
             .frame(maxWidth: .infinity)
@@ -2277,7 +2276,7 @@ struct UnsureView: View {
 
     @Environment(\.dismiss) var dismiss
 
-    @Binding var showSmileMatchPrompt: Bool
+    let onFindSmileMatch: () -> Void
 
     var body: some View {
 
@@ -2296,15 +2295,11 @@ You're doing better than you think.
 """)
             .multilineTextAlignment(.center)
 
-            Button("Find my Smile Match"){
-
+            Button("Find my Smile Match") {
                 dismiss()
-
-                DispatchQueue.main.asyncAfter(deadline: .now()+0.3){
-                    showSmileMatchPrompt = true
-                }
-
+                onFindSmileMatch()
             }
+            
             .frame(maxWidth:.infinity)
             .padding()
             .background(Color.blue)
