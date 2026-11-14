@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		202C331E30A7DFD200461FF9 /* Launchscreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 202C331D30A7DFD200461FF9 /* Launchscreen.storyboard */; };
 		BD281E44C9CE77F0E7CF35CD /* Pods_smiledrop_v2.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D1B91586FAC13564B7382D8 /* Pods_smiledrop_v2.framework */; };
 /* End PBXBuildFile section */
 
@@ -28,6 +29,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		2017D4953092BE19006A7FD2 /* FirebaseFunctions.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = FirebaseFunctions.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		202C331D30A7DFD200461FF9 /* Launchscreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Launchscreen.storyboard; sourceTree = "<group>"; };
 		209311682FEDFB16006F0C2B /* smiledrop-v2.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "smiledrop-v2.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		209311792FEDFB17006F0C2B /* smiledrop-v2Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "smiledrop-v2Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		209311832FEDFB17006F0C2B /* smiledrop-v2UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "smiledrop-v2UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -36,9 +39,22 @@
 		7D1B91586FAC13564B7382D8 /* Pods_smiledrop_v2.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_smiledrop_v2.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		202C333630A7ED8500461FF9 /* Exceptions for "smiledrop-v2" folder in "smiledrop-v2" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 209311672FEDFB16006F0C2B /* smiledrop-v2 */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		2093116A2FEDFB16006F0C2B /* smiledrop-v2 */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				202C333630A7ED8500461FF9 /* Exceptions for "smiledrop-v2" folder in "smiledrop-v2" target */,
+			);
 			path = "smiledrop-v2";
 			sourceTree = "<group>";
 		};
@@ -83,6 +99,7 @@
 		0882F35EB9737A3E8B7A8407 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				2017D4953092BE19006A7FD2 /* FirebaseFunctions.framework */,
 				7D1B91586FAC13564B7382D8 /* Pods_smiledrop_v2.framework */,
 			);
 			name = Frameworks;
@@ -91,6 +108,7 @@
 		2093115F2FEDFB16006F0C2B = {
 			isa = PBXGroup;
 			children = (
+				202C331D30A7DFD200461FF9 /* Launchscreen.storyboard */,
 				2093116A2FEDFB16006F0C2B /* smiledrop-v2 */,
 				2093117C2FEDFB17006F0C2B /* smiledrop-v2Tests */,
 				209311862FEDFB17006F0C2B /* smiledrop-v2UITests */,
@@ -235,6 +253,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				202C331E30A7DFD200461FF9 /* Launchscreen.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -472,6 +491,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "smiledrop-v2/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Smile Drop";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -480,6 +500,7 @@
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = Launchscreen;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -496,6 +517,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "PRODUCTION_TEST $(inherited)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
@@ -519,6 +541,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "smiledrop-v2/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Smile Drop";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -527,6 +550,7 @@
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = Launchscreen;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
 				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

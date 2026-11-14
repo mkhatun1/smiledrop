@@ -168,35 +168,163 @@ final class SafetyService {
          The purpose is encouragement, not unrestricted communication.
         */
 
+        
         let blockedPhrases = [
-            "kill yourself",
-            "kys",
-            "go die",
-            "i will kill you",
-            "i'm going to kill you",
-            "im going to kill you",
-            "i hate you",
-            "you are worthless",
-            "you're worthless",
-            "youre worthless",
-            "you are ugly",
-            "you're ugly",
-            "youre ugly",
-            "you are stupid",
-            "you're stupid",
-            "youre stupid",
-            "you are an idiot",
-            "nude",
-            "nudes",
-            "send pics",
-            "send pictures",
-            "sexual",
-            "porn",
-            "rape"
-        ]
+          // Self-harm encouragement
+          "kill yourself",
+          "kys",
+          "go die",
+          "just die",
+          "you should die",
+          "you should kill yourself",
+          "end your life",
+          "nobody would miss you",
+          "better off dead",
+          "go hurt yourself",
+          "cut yourself",
 
-        return blockedPhrases.contains {
-            normalized.contains($0)
+          // Threats and intimidation
+          "i will kill you",
+          "im going to kill you",
+          "i am going to kill you",
+          "i will hurt you",
+          "i will find you",
+          "i will beat you",
+          "i will attack you",
+          "you deserve to die",
+          "you deserve to be hurt",
+          "watch your back",
+          "you will regret this",
+
+          // Personal insults and bullying
+          "i hate you",
+          "you are worthless",
+          "youre worthless",
+          "you are useless",
+          "youre useless",
+          "you are ugly",
+          "youre ugly",
+          "you are stupid",
+          "youre stupid",
+          "you are an idiot",
+          "you are a loser",
+          "youre a loser",
+          "nobody likes you",
+          "everyone hates you",
+          "no one cares about you",
+          "you are disgusting",
+          "shut up",
+          "stfu",
+          "fuck you",
+          "f u",
+
+          // Sexual content and solicitation
+          "nude",
+          "nudes",
+          "send nudes",
+          "send pics",
+          "send pictures",
+          "send me photos",
+          "sext",
+          "sexting",
+          "porn",
+          "pornography",
+          "sexual",
+          "sexually",
+          "rape",
+          "rapist",
+          "molest",
+          "molestation",
+          "masturbate",
+          "masturbation",
+          "blowjob",
+          "handjob",
+          "hookup",
+          "hook up with me",
+          "friends with benefits",
+          "onlyfans",
+          "nsfw",
+          "dick pic",
+          "explicit photos",
+
+          // Hate and discriminatory harassment
+          "go back to your country",
+          "your race is inferior",
+          "your religion is inferior",
+          "all immigrants are criminals",
+          "people like you should die",
+          "people like you are disgusting",
+
+          // Personal information requests
+          "what is your address",
+          "where do you live",
+          "send your address",
+          "give me your number",
+          "send your phone number",
+          "give me your email",
+          "send me your email",
+          "what is your password",
+          "send your password",
+          "send your location",
+          "share your location",
+          "give me your instagram",
+          "add me on snapchat",
+          "message me privately",
+          "dm me",
+
+          // Scams, solicitation and promotion
+          "send me money",
+          "wire me money",
+          "send bitcoin",
+          "send crypto",
+          "buy my product",
+          "click this link",
+          "visit my website",
+          "limited time offer",
+          "guaranteed profit",
+          "guaranteed returns",
+          "investment opportunity",
+          "cashapp me",
+          "venmo me",
+          "paypal me",
+
+          // Drugs and illegal solicitation
+          "buy drugs",
+          "sell drugs",
+          "buy cocaine",
+          "buy heroin",
+          "sell cocaine",
+          "sell heroin",
+          "drug dealer",
+          "buy illegal drugs"
+        ];
+
+
+        return blockedPhrases.contains { phrase in
+            let normalizedPhrase = phrase
+                .lowercased()
+                .replacingOccurrences(
+                    of: #"[^a-z0-9\s]"#,
+                    with: " ",
+                    options: .regularExpression
+                )
+                .replacingOccurrences(
+                    of: #"\s+"#,
+                    with: " ",
+                    options: .regularExpression
+                )
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+
+//            return normalized.contains(normalizedPhrase)
+            let pattern =
+                #"(?<![a-z0-9])"# +
+                NSRegularExpression.escapedPattern(for: normalizedPhrase) +
+                #"(?![a-z0-9])"#
+
+            return normalized.range(
+                of: pattern,
+                options: .regularExpression
+            ) != nil
         }
     }
 
@@ -235,67 +363,55 @@ final class SafetyService {
         blockedUserID: String
     ) async throws {
 
-        guard let blockerID =
-                Auth.auth().currentUser?.uid
-        else {
+        guard let currentUserID = Auth.auth().currentUser?.uid else {
             throw SafetyError.noAuthenticatedUser
         }
 
-        guard blockerID != blockedUserID else {
+        guard currentUserID != blockedUserID else {
             throw SafetyError.cannotBlockSelf
         }
 
-        let blockID =
-            Self.blockDocumentID(
-                blockerID: blockerID,
-                blockedID: blockedUserID
-            )
-
-        try await db.collection("blocks")
-            .document(blockID)
-            .setData([
-                "blockerID": blockerID,
-                "blockedID": blockedUserID,
-                "createdAt": FieldValue.serverTimestamp()
-            ])
+        try await FirebaseFunctionsService.shared.blockUser(
+            blockedUserID: blockedUserID
+        )
     }
 
 
     // MARK: Block Lookup
 
-    func usersAreBlocked(
-        userA: String,
-        userB: String
-    ) async throws -> Bool {
-
-        let firstID = Self.blockDocumentID(
-            blockerID: userA,
-            blockedID: userB
-        )
-
-        let secondID = Self.blockDocumentID(
-            blockerID: userB,
-            blockedID: userA
-        )
-
-        async let first =
-            db.collection("blocks")
-                .document(firstID)
-                .getDocument()
-
-        async let second =
-            db.collection("blocks")
-                .document(secondID)
-                .getDocument()
-
-        let (firstSnapshot, secondSnapshot) =
-            try await (first, second)
-
-        return firstSnapshot.exists ||
-               secondSnapshot.exists
-    }
-
-
+//    func usersAreBlocked(
+//        userA: String,
+//        userB: String
+//    ) async throws -> Bool {
+//
+//        let firstID = Self.blockDocumentID(
+//            blockerID: userA,
+//            blockedID: userB
+//        )
+//
+//        let secondID = Self.blockDocumentID(
+//            blockerID: userB,
+//            blockedID: userA
+//        )
+//
+//        async let first =
+//            db.collection("blocks")
+//                .document(firstID)
+//                .getDocument()
+//
+//        async let second =
+//            db.collection("blocks")
+//                .document(secondID)
+//                .getDocument()
+//
+//        let (firstSnapshot, secondSnapshot) =
+//            try await (first, second)
+//
+//        return firstSnapshot.exists ||
+//               secondSnapshot.exists
+//    }
+//
+//
     static func blockDocumentID(
         blockerID: String,
         blockedID: String
@@ -304,3 +420,4 @@ final class SafetyService {
         "\(blockerID)_\(blockedID)"
     }
 }
+
