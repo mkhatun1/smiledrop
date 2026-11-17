@@ -179,6 +179,11 @@ final class InboxManager: ObservableObject {
     @Published var isLoading = true
     @Published var errorMessage: String?
     
+    @Published var newlyReceivedMessage: SmileDropMessage?
+
+    private var hasReceivedInitialSnapshot = false
+    private var knownMessageIDs: Set<String> = []
+    
     var unreadCount: Int {
         messages.filter { !$0.isRead }.count
     }
@@ -188,7 +193,11 @@ final class InboxManager: ObservableObject {
 
     func startListening(for recipientID: String) {
         stopListening()
-
+        
+        hasReceivedInitialSnapshot = false
+        knownMessageIDs = []
+        newlyReceivedMessage = nil
+        
         isLoading = true
         errorMessage = nil
 
@@ -247,6 +256,24 @@ final class InboxManager: ObservableObject {
                         ($1.createdAt ?? .distantPast)
                     }
 
+                    // Detect newly delivered Smile Drops.
+                    let currentIDs = Set(self.messages.map(\.id))
+
+                    if self.hasReceivedInitialSnapshot {
+                        let newMessages = self.messages.filter {
+                            !self.knownMessageIDs.contains($0.id)
+                        }
+
+                        if let newest = newMessages.first,
+                           !newest.isRead,
+                           snapshot?.metadata.isFromCache == false {
+                            self.newlyReceivedMessage = newest
+                        }
+                    } else if snapshot?.metadata.isFromCache == false {
+                        self.hasReceivedInitialSnapshot = true
+                    }
+
+                    self.knownMessageIDs = currentIDs
                     print("Inbox found \(self.messages.count) Smile Drops")
                 }
             }
@@ -275,6 +302,9 @@ final class InboxManager: ObservableObject {
         messages = []
         isLoading = false
         errorMessage = nil
+        hasReceivedInitialSnapshot = false
+        knownMessageIDs = []
+        newlyReceivedMessage = nil
     }
 
     deinit {
@@ -731,6 +761,121 @@ struct ContentView: View {
 
 //-----------close customOptions variable
 
+
+
+// MARK: - Smile Drop Celebration
+
+struct SmileDropCelebrationView: View {
+    let openAction: () -> Void
+    let laterAction: () -> Void
+
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+
+    @State private var animate = false
+
+    private let symbols = [
+        "heart.fill", "sparkle", "star.fill",
+        "heart.fill", "sparkle", "star.fill",
+        "heart.fill", "sparkle", "star.fill",
+        "heart.fill", "sparkle", "star.fill"
+    ]
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+
+            GeometryReader { geometry in
+                ForEach(symbols.indices, id: \.self) { index in
+                    Image(systemName: symbols[index])
+                        .font(.system(size: CGFloat(15 + index % 4 * 5)))
+                        .foregroundStyle(
+                            index.isMultiple(of: 3)
+                            ? Color.yellow
+                            : Color.cyan
+                        )
+                        .position(
+                            x: geometry.size.width *
+                                CGFloat(index % 4 + 1) / 5,
+                            y: animate
+                                ? -40
+                                : geometry.size.height + 40
+                        )
+                        .opacity(animate ? 0 : 1)
+                        .animation(
+                            reduceMotion
+                            ? nil
+                            : .easeOut(
+                                duration: Double(2.2 + Double(index % 4) * 0.35)
+                            )
+                            .delay(Double(index) * 0.12)
+                            .repeatForever(autoreverses: false),
+                            value: animate
+                        )
+                }
+            }
+            .allowsHitTesting(false)
+
+            VStack(spacing: 22) {
+                Image(systemName: "heart.circle.fill")
+                    .font(.system(size: 86))
+                    .foregroundStyle(.blue)
+                    .symbolRenderingMode(.hierarchical)
+                    .scaleEffect(animate && !reduceMotion ? 1.1 : 1)
+                    .animation(
+                        .easeInOut(duration: 0.8)
+                            .repeatForever(autoreverses: true),
+                        value: animate
+                    )
+
+                Text("You received a\nSmile Drop! 💙")
+                    .font(.system(
+                        size: 29,
+                        weight: .bold,
+                        design: .rounded
+                    ))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.primary)
+
+                Text("Someone just sent a little kindness your way.")
+                    .font(.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+
+                Button(action: openAction) {
+                    Text("Open My Smile Drop")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button("Maybe Later", action: laterAction)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(28)
+            .frame(maxWidth: 340)
+            .background(.regularMaterial)
+            .clipShape(
+                RoundedRectangle(cornerRadius: 28)
+            )
+            .shadow(
+                color: .blue.opacity(0.25),
+                radius: 25
+            )
+            .padding(.horizontal, 20)
+        }
+        .onAppear {
+            animate = true
+        }
+    }
+}
+
+
+
+
+
 // MARK: - Smile Name Onboarding
 
 struct SmileNameOnboardingView: View {
@@ -926,6 +1071,8 @@ struct SmileDropMainView: View {
     
     @StateObject private var sendKindnessManager =
         SendKindnessManager()
+    @State private var celebrationMessage: SmileDropMessage?
+    @State private var openedMessage: SmileDropMessage?
     
     var body: some View {
         TabView {
@@ -949,6 +1096,42 @@ struct SmileDropMainView: View {
             smileRequestManager.startListening(for: userID)
             inboxManager.startListening(for: userID)
             appreciationInboxManager.startListening(for: userID)
+        }
+        
+        .onChange(of: inboxManager.newlyReceivedMessage?.id) { _, newID in
+            guard newID != nil,
+                  let message = inboxManager.newlyReceivedMessage else {
+                return
+            }
+
+            celebrationMessage = message
+        }
+        .overlay {
+            if celebrationMessage != nil {
+                SmileDropCelebrationView(
+                    openAction: {
+                        guard let message = celebrationMessage else { return }
+
+                        celebrationMessage = nil
+                        inboxManager.newlyReceivedMessage = nil
+                        openedMessage = message
+
+                        Task {
+                            await inboxManager.markAsRead(message)
+                        }
+                    },
+                    laterAction: {
+                        celebrationMessage = nil
+                        inboxManager.newlyReceivedMessage = nil
+                    }
+                )
+                .zIndex(100)
+            }
+        }
+        .sheet(item: $openedMessage) { message in
+            SmileDropMessageView(message: message)
+                .environmentObject(authManager)
+                .presentationDetents([.medium, .large])
         }
     }//Close body
     

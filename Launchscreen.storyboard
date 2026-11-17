@@ -22,7 +22,7 @@
                                 <nil key="highlightedColor"/>
                             </label>
                             <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" image="smiledropLogo" translatesAutoresizingMaskIntoConstraints="NO" id="glM-ye-bCL">
-                                <rect key="frame" x="16" y="155" width="361" height="453"/>
+                                <rect key="frame" x="32" y="161" width="361" height="453"/>
                                 <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
                             </imageView>
                         </subviews>
