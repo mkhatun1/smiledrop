@@ -12,6 +12,7 @@ final class AuthManager: ObservableObject {
     @Published var hasCompletedProfile = false
     @Published var smileName = ""
     @Published var country = ""
+    @Published var isEmailVerified = false
 
     private let db = Firestore.firestore()
     private var authListener: AuthStateDidChangeListenerHandle?
@@ -22,8 +23,9 @@ final class AuthManager: ObservableObject {
                 guard let self else { return }
 
                 self.user = user
+                self.isEmailVerified = user?.isEmailVerified ?? false
 
-                if let user {
+                if let user, user.isEmailVerified {
                     
                     //adding test code to print user email:id
 //                    print("✅ Logged in UID: \(user.uid)")
@@ -63,8 +65,9 @@ final class AuthManager: ObservableObject {
         )
 
         user = result.user
+        isEmailVerified = result.user.isEmailVerified
 
-        // Email verification will be enforced in the next step.
+        // Send verification email before granting app access.
         try await result.user.sendEmailVerification()
     }
 
@@ -78,6 +81,24 @@ final class AuthManager: ObservableObject {
         )
 
         user = result.user
+        isEmailVerified = result.user.isEmailVerified
+    }
+
+    func refreshEmailVerification() async throws {
+        guard let currentUser = Auth.auth().currentUser else { return }
+        try await currentUser.reload()
+        guard let refreshedUser = Auth.auth().currentUser else { return }
+        user = refreshedUser
+        isEmailVerified = refreshedUser.isEmailVerified
+        if refreshedUser.isEmailVerified {
+            await loadProfile(for: refreshedUser.uid)
+        }
+    }
+
+    func resendVerificationEmail() async throws {
+        guard let currentUser = Auth.auth().currentUser,
+              !currentUser.isEmailVerified else { return }
+        try await currentUser.sendEmailVerification()
     }
 
     func resetPassword(email: String) async throws {
@@ -149,6 +170,7 @@ final class AuthManager: ObservableObject {
     func signOut() throws {
         try Auth.auth().signOut()
         user = nil
+        isEmailVerified = false
         hasCompletedProfile = false
         smileName = ""
         country = ""
@@ -183,6 +205,8 @@ final class InboxManager: ObservableObject {
 
     private var hasReceivedInitialSnapshot = false
     private var knownMessageIDs: Set<String> = []
+    private var listenerStartedAt = Date.distantPast
+    private var celebratedMessageIDs: Set<String> = []
     
     var unreadCount: Int {
         messages.filter { !$0.isRead }.count
@@ -256,24 +280,28 @@ final class InboxManager: ObservableObject {
                         ($1.createdAt ?? .distantPast)
                     }
 
-                    // Detect newly delivered Smile Drops.
-                    let currentIDs = Set(self.messages.map(\.id))
-
-                    if self.hasReceivedInitialSnapshot {
-                        let newMessages = self.messages.filter {
-                            !self.knownMessageIDs.contains($0.id)
+                    // Use server snapshots for celebration detection; cache snapshots
+                    // can arrive first and otherwise hide the first real delivery.
+                    if snapshot?.metadata.isFromCache == false {
+                        let currentIDs = Set(self.messages.map(\.id))
+                        let candidates = self.messages.filter { message in
+                            guard !message.isRead,
+                                  !self.celebratedMessageIDs.contains(message.id),
+                                  let createdAt = message.createdAt else { return false }
+                            if self.hasReceivedInitialSnapshot {
+                                return !self.knownMessageIDs.contains(message.id)
+                            }
+                            // First server snapshot: only celebrate messages that
+                            // arrived around this listener's start, not old unread mail.
+                            return createdAt >= self.listenerStartedAt.addingTimeInterval(-5)
                         }
-
-                        if let newest = newMessages.first,
-                           !newest.isRead,
-                           snapshot?.metadata.isFromCache == false {
+                        if let newest = candidates.first {
+                            self.celebratedMessageIDs.insert(newest.id)
                             self.newlyReceivedMessage = newest
                         }
-                    } else if snapshot?.metadata.isFromCache == false {
+                        self.knownMessageIDs = currentIDs
                         self.hasReceivedInitialSnapshot = true
                     }
-
-                    self.knownMessageIDs = currentIDs
                     print("Inbox found \(self.messages.count) Smile Drops")
                 }
             }
@@ -304,6 +332,7 @@ final class InboxManager: ObservableObject {
         errorMessage = nil
         hasReceivedInitialSnapshot = false
         knownMessageIDs = []
+        celebratedMessageIDs = []
         newlyReceivedMessage = nil
     }
 
@@ -737,13 +766,13 @@ struct SendKindnessView: View {
 
 struct ContentView: View {
     @StateObject private var authManager = AuthManager()
-    @StateObject private var inboxManager = InboxManager()
-    @StateObject private var requestManager = SmileRequestManager()
-
     var body: some View {
         Group {
             if authManager.isLoading {
                 ProgressView("Loading Smile Drop...")
+            } else if authManager.user != nil && !authManager.isEmailVerified {
+                EmailVerificationView()
+                    .environmentObject(authManager)
             } else if authManager.user != nil && !authManager.hasCompletedProfile {
                 SmileNameOnboardingView()
                     .environmentObject(authManager)
@@ -761,6 +790,78 @@ struct ContentView: View {
 
 //-----------close customOptions variable
 
+
+
+// MARK: - Email Verification Gate
+
+struct EmailVerificationView: View {
+    @EnvironmentObject private var authManager: AuthManager
+    @State private var working = false
+    @State private var notice = ""
+    @State private var showNotice = false
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "envelope.badge.shield.half.filled")
+                .font(.system(size: 58))
+                .foregroundStyle(.blue)
+            Text("Verify your email")
+                .font(.title.bold())
+//            Text("We sent a verification link to \\(authManager.user?.email ?? "your email"). Open the link, then return here.")
+            Text("We sent a verification link to \(authManager.user?.email ?? "your email"). Open the link, then return here.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button("I've Verified My Email") {
+                Task {
+                    working = true
+                    defer { working = false }
+                    do {
+                        try await authManager.refreshEmailVerification()
+                        if !authManager.isEmailVerified {
+                            notice = "Your email is not verified yet. Open the verification link, then try again."
+                            showNotice = true
+                        }
+                    } catch {
+                        notice = error.localizedDescription
+                        showNotice = true
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(working)
+            Button("Resend Verification Email") {
+                Task {
+                    working = true
+                    defer { working = false }
+                    do {
+                        try await authManager.resendVerificationEmail()
+                        notice = "Verification email sent. Check your inbox and spam folder."
+                    } catch {
+                        notice = error.localizedDescription
+                    }
+                    showNotice = true
+                }
+            }
+            .disabled(working)
+            Button("Sign Out") {
+                do { try authManager.signOut() }
+                catch {
+                    notice = error.localizedDescription
+                    showNotice = true
+                }
+            }
+            .disabled(working)
+        }
+        .padding(28)
+        .frame(maxWidth: 440)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .alert("SmileDrop", isPresented: $showNotice) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(notice)
+        }
+    }
+}
 
 
 // MARK: - Smile Drop Celebration
@@ -1714,7 +1815,7 @@ struct HomeView: View {
 ////                print("No pooled Smile Drops currently available.")
 ////                return
 ////            }
-//            
+//
 //            //adding updated code to refelect blocked user cheking
 //            var eligibleMessages: [QueryDocumentSnapshot] = []
 //
@@ -1870,7 +1971,7 @@ struct HomeView: View {
 //            )
 //        }
 //    }//Close availableKindness function
-//    
+//
     
     //Updated cancelMatchsearch with smilerequestManager
     private func cancelMatchSearch() {
