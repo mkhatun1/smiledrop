@@ -324,6 +324,23 @@ final class InboxManager: ObservableObject {
         }
     }
 
+    // Deletes selected documents individually so partial failures are visible.
+    func deleteMessages(ids: Set<String>) async -> [String] {
+        var failedIDs: [String] = []
+        for id in ids {
+            do {
+                try await db.collection("smileDrops").document(id).delete()
+            } catch {
+                failedIDs.append(id)
+                print("Bulk delete failed for \(id): \(error.localizedDescription)")
+            }
+        }
+        if !failedIDs.isEmpty {
+            errorMessage = "Could not delete \(failedIDs.count) selected item(s). Please try again."
+        }
+        return failedIDs
+    }
+
     func stopListening() {
         listener?.remove()
         listener = nil
@@ -455,6 +472,23 @@ final class AppreciationInboxManager: ObservableObject {
                 error.localizedDescription
             )
         }
+    }
+
+    // Deletes selected documents individually so partial failures are visible.
+    func deleteAppreciations(ids: Set<String>) async -> [String] {
+        var failedIDs: [String] = []
+        for id in ids {
+            do {
+                try await db.collection("appreciations").document(id).delete()
+            } catch {
+                failedIDs.append(id)
+                print("Bulk delete failed for \(id): \(error.localizedDescription)")
+            }
+        }
+        if !failedIDs.isEmpty {
+            errorMessage = "Could not delete \(failedIDs.count) selected item(s). Please try again."
+        }
+        return failedIDs
     }
 
     func stopListening() {
@@ -807,7 +841,6 @@ struct EmailVerificationView: View {
                 .foregroundStyle(.blue)
             Text("Verify your email")
                 .font(.title.bold())
-//            Text("We sent a verification link to \\(authManager.user?.email ?? "your email"). Open the link, then return here.")
             Text("We sent a verification link to \(authManager.user?.email ?? "your email"). Open the link, then return here.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -2858,6 +2891,13 @@ struct InboxView: View {
         AppreciationMessage?
     @State private var appreciationToDelete: AppreciationMessage?
     
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<String> = []
+    @State private var showBulkDeleteConfirmation = false
+    @State private var isBulkDeleting = false
+    @State private var bulkDeleteError = ""
+    @State private var showBulkDeleteError = false
+
     var body: some View {
         NavigationStack {
             Group {
@@ -2893,6 +2933,14 @@ struct InboxView: View {
                             ) { appreciation in
 
                                 Button {
+                                    if isSelecting {
+                                        if selectedIDs.contains(appreciation.id) {
+                                            selectedIDs.remove(appreciation.id)
+                                        } else {
+                                            selectedIDs.insert(appreciation.id)
+                                        }
+                                        return
+                                    }
                                     selectedAppreciation = appreciation
 
                                     Task {
@@ -2901,6 +2949,12 @@ struct InboxView: View {
                                     }
                                 } label: {
                                     HStack(spacing: 14) {
+                                        if isSelecting {
+                                            Image(systemName: selectedIDs.contains(appreciation.id)
+                                                ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(.blue)
+                                                .font(.title3)
+                                        }
                                         Text("💙")
                                             .font(.largeTitle)
 
@@ -2964,6 +3018,66 @@ struct InboxView: View {
             )
             .background(Color.blue.opacity(0.06))
             .navigationTitle("Inbox")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(isSelecting ? "Cancel" : "Edit") {
+                        isSelecting.toggle()
+                        selectedIDs.removeAll()
+                    }
+                    .disabled(isBulkDeleting || appreciationInboxManager.appreciations.isEmpty)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if isSelecting {
+                    HStack {
+                        Button(selectedIDs.count == appreciationInboxManager.appreciations.count
+                               ? "Deselect All" : "Select All") {
+                            if selectedIDs.count == appreciationInboxManager.appreciations.count {
+                                selectedIDs.removeAll()
+                            } else {
+                                selectedIDs = Set(appreciationInboxManager.appreciations.map(\.id))
+                            }
+                        }
+                        Spacer()
+                        Button("Delete Selected (\(selectedIDs.count))", role: .destructive) {
+                            showBulkDeleteConfirmation = true
+                        }
+                        .disabled(selectedIDs.isEmpty || isBulkDeleting)
+                    }
+                    .padding()
+                    .background(.regularMaterial)
+                }
+            }
+            .confirmationDialog(
+                "Delete selected appreciations?",
+                isPresented: $showBulkDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Delete \(selectedIDs.count) appreciations", role: .destructive) {
+                    let ids = selectedIDs
+                    isBulkDeleting = true
+                    Task {
+                        let failed = await appreciationInboxManager.deleteAppreciations(ids: ids)
+                        isBulkDeleting = false
+                        if failed.isEmpty {
+                            selectedIDs.removeAll()
+                            isSelecting = false
+                        } else {
+                            selectedIDs = Set(failed)
+                            bulkDeleteError = "\(failed.count) item(s) could not be deleted. The remaining selected items can be retried."
+                            showBulkDeleteError = true
+                        }
+                    }
+                }
+            } message: {
+                Text("This will permanently delete the selected appreciations. This cannot be undone.")
+            }
+            .alert("Bulk Deletion Incomplete", isPresented: $showBulkDeleteError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(bulkDeleteError)
+            }
+
             .sheet(item: $selectedAppreciation) {
                 appreciation in
 
@@ -3016,6 +3130,13 @@ struct MySmilesView: View {
     @State private var selectedMessage: SmileDropMessage?
     @State private var messageToDelete: SmileDropMessage?
 
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<String> = []
+    @State private var showBulkDeleteConfirmation = false
+    @State private var isBulkDeleting = false
+    @State private var bulkDeleteError = ""
+    @State private var showBulkDeleteError = false
+
     var body: some View {
         NavigationStack {
             Group {
@@ -3043,6 +3164,14 @@ struct MySmilesView: View {
                         LazyVStack(spacing: 14) {
                             ForEach(inboxManager.messages) { message in
                                 Button {
+                                    if isSelecting {
+                                        if selectedIDs.contains(message.id) {
+                                            selectedIDs.remove(message.id)
+                                        } else {
+                                            selectedIDs.insert(message.id)
+                                        }
+                                        return
+                                    }
                                     selectedMessage = message
 
                                     Task {
@@ -3050,6 +3179,12 @@ struct MySmilesView: View {
                                     }
                                 } label: {
                                     HStack(spacing: 14) {
+                                        if isSelecting {
+                                            Image(systemName: selectedIDs.contains(message.id)
+                                                ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(.blue)
+                                                .font(.title3)
+                                        }
                                         Text("💙")
                                             .font(.largeTitle)
 
@@ -3122,6 +3257,66 @@ struct MySmilesView: View {
             )
             .background(Color.blue.opacity(0.06))
             .navigationTitle("My Smiles")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(isSelecting ? "Cancel" : "Edit") {
+                        isSelecting.toggle()
+                        selectedIDs.removeAll()
+                    }
+                    .disabled(isBulkDeleting || inboxManager.messages.isEmpty)
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if isSelecting {
+                    HStack {
+                        Button(selectedIDs.count == inboxManager.messages.count
+                               ? "Deselect All" : "Select All") {
+                            if selectedIDs.count == inboxManager.messages.count {
+                                selectedIDs.removeAll()
+                            } else {
+                                selectedIDs = Set(inboxManager.messages.map(\.id))
+                            }
+                        }
+                        Spacer()
+                        Button("Delete Selected (\(selectedIDs.count))", role: .destructive) {
+                            showBulkDeleteConfirmation = true
+                        }
+                        .disabled(selectedIDs.isEmpty || isBulkDeleting)
+                    }
+                    .padding()
+                    .background(.regularMaterial)
+                }
+            }
+            .confirmationDialog(
+                "Delete selected Smile Drops?",
+                isPresented: $showBulkDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Delete \(selectedIDs.count) Smile Drops", role: .destructive) {
+                    let ids = selectedIDs
+                    isBulkDeleting = true
+                    Task {
+                        let failed = await inboxManager.deleteMessages(ids: ids)
+                        isBulkDeleting = false
+                        if failed.isEmpty {
+                            selectedIDs.removeAll()
+                            isSelecting = false
+                        } else {
+                            selectedIDs = Set(failed)
+                            bulkDeleteError = "\(failed.count) item(s) could not be deleted. The remaining selected items can be retried."
+                            showBulkDeleteError = true
+                        }
+                    }
+                }
+            } message: {
+                Text("This will permanently delete the selected smile drops. This cannot be undone.")
+            }
+            .alert("Bulk Deletion Incomplete", isPresented: $showBulkDeleteError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(bulkDeleteError)
+            }
+
             .sheet(item: $selectedMessage) { message in
                 SmileDropMessageView(message: message)
                     .presentationDetents([.medium, .large])
