@@ -26,13 +26,13 @@ struct ProfileView: View {
                 VStack(spacing: 22) {
                     Text("💙")
                         .font(.system(size: 70))
-                    // MARK: - App Version
-                    Text(appVersion)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 20)
-                        .padding(.bottom, 8)
+//                    // MARK: - App Version
+//                    Text(appVersion)
+//                        .font(.system(size: 10))
+//                        .foregroundStyle(.secondary)
+//                        .frame(maxWidth: .infinity)
+//                        .padding(.top, 20)
+//                        .padding(.bottom, 8)
 
                     Text(authManager.smileName)
                         .font(.system(size: 30, weight: .bold, design: .rounded))
@@ -41,21 +41,21 @@ struct ProfileView: View {
                     Text(authManager.country)
                         .foregroundColor(.gray)
 
-                    VStack(spacing: 0) {
-                        profileRow(icon: "person.crop.circle", title: "Smile Name", value: authManager.smileName)
-                        Divider()
-                        profileRow(icon: "globe", title: "Country", value: authManager.country)
-                        Divider()
-                        profileRow(icon: "envelope", title: "Private email", value: authManager.user?.email ?? "")
-                    }
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(18)
-                    .shadow(color: .blue.opacity(0.08), radius: 10)
-
-                    Text("Your email is private and is not shown to other users.")
-                        .font(.footnote)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
+//                    VStack(spacing: 0) {
+//                        profileRow(icon: "person.crop.circle", title: "Smile Name", value: authManager.smileName)
+//                        Divider()
+//                        profileRow(icon: "globe", title: "Country", value: authManager.country)
+//                        Divider()
+//                        profileRow(icon: "envelope", title: "Private email", value: authManager.user?.email ?? "")
+//                    }
+//                    .background(.ultraThinMaterial)
+//                    .cornerRadius(18)
+//                    .shadow(color: .blue.opacity(0.08), radius: 10)
+//
+//                    Text("Your email is private and is not shown to other users.")
+//                        .font(.footnote)
+//                        .foregroundColor(.gray)
+//                        .multilineTextAlignment(.center)
 
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Safety & Community", systemImage: "shield.checkered")
@@ -71,7 +71,32 @@ struct ProfileView: View {
                     .background(.ultraThinMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 18))
 
-                    // Keep Sign Out as its own full-width button.
+                    // MARK: - Settings
+                    NavigationLink {
+                        SettingsView {
+                            showDeleteConfirmation = true
+                        }
+                    } label: {
+                        HStack {
+                            Image(systemName: "gearshape")
+                                .foregroundStyle(.blue)
+
+                            Text("Settings")
+                                .foregroundStyle(.primary)
+
+                            Spacer()
+
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding()
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+
+
+                    // MARK: - Sign Out (KEEP EXISTING CODE)
                     Button(role: .destructive) {
                         try? authManager.signOut()
                     } label: {
@@ -83,31 +108,40 @@ struct ProfileView: View {
                     .background(Color.red.opacity(0.1))
                     .cornerRadius(14)
 
+                    
+                    // MARK: - App Version
+                    Text(appVersion)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 24)
+                        .padding(.bottom, 35)
+                    
                     // Compact actions at the bottom of the Profile screen.
-                    HStack(spacing: 10) {
-                        Link(destination: privacyURL) {
-                            actionTile(title: "Privacy", icon: "lock.shield", color: .blue)
-                        }
-                        .buttonStyle(.plain)
-
-                        Link(destination: supportURL) {
-                            actionTile(title: "Contact", icon: "envelope", color: .blue)
-                        }
-                        .buttonStyle(.plain)
-
-                        Button(role: .destructive) {
-                            showDeleteConfirmation = true
-                        } label: {
-                            actionTile(
-                                title: isDeletingAccount ? "Deleting..." : "Delete Account",
-                                icon: "trash",
-                                color: .red,
-                                isLoading: isDeletingAccount
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isDeletingAccount)
-                    }
+//                    HStack(spacing: 10) {
+//                        Link(destination: privacyURL) {
+//                            actionTile(title: "Privacy", icon: "lock.shield", color: .blue)
+//                        }
+//                        .buttonStyle(.plain)
+//
+//                        Link(destination: supportURL) {
+//                            actionTile(title: "Contact", icon: "envelope", color: .blue)
+//                        }
+//                        .buttonStyle(.plain)
+//
+//                        Button(role: .destructive) {
+//                            showDeleteConfirmation = true
+//                        } label: {
+//                            actionTile(
+//                                title: isDeletingAccount ? "Deleting..." : "Delete Account",
+//                                icon: "trash",
+//                                color: .red,
+//                                isLoading: isDeletingAccount
+//                            )
+//                        }
+//                        .buttonStyle(.plain)
+//                        .disabled(isDeletingAccount)
+//                    }
                 }
                 .padding()
             }
@@ -187,6 +221,8 @@ struct ProfileView: View {
         .padding()
     }
 
+    
+    
     @MainActor
     private func deleteAccount() async {
         guard authManager.user != nil else {
