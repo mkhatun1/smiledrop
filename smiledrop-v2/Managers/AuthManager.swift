@@ -1,0 +1,175 @@
+import SwiftUI
+import FirebaseAuth
+import FirebaseFirestore
+
+@MainActor
+final class AuthManager: ObservableObject {
+    @Published var user: User?
+    @Published var isLoading = true
+    @Published var hasCompletedProfile = false
+    @Published var smileName = ""
+    @Published var country = ""
+    @Published var isEmailVerified = false
+
+    private let db = Firestore.firestore()
+    private var authListener: AuthStateDidChangeListenerHandle?
+
+    init() {
+        authListener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+            Task { @MainActor in
+                guard let self else { return }
+
+                self.user = user
+                self.isEmailVerified = user?.isEmailVerified ?? false
+
+                if let user, user.isEmailVerified {
+                    
+                    //adding test code to print user email:id
+//                    print("✅ Logged in UID: \(user.uid)")
+//                    print("📧 Email: \(user.email ?? "No email")")
+                    //----
+                    
+                    await self.loadProfile(for: user.uid)
+                    guard self.user?.uid == user.uid else { return }
+                } else {
+                    
+                    //adding test code
+//                    print("❌ No user logged in")
+                    //-----
+                    self.hasCompletedProfile = false
+                    self.smileName = ""
+                    self.country = ""
+                }
+
+                self.isLoading = false
+            }
+        }
+    }
+
+    deinit {
+        if let authListener {
+            Auth.auth().removeStateDidChangeListener(authListener)
+        }
+    }
+
+    func createAccount(
+        email: String,
+        password: String
+    ) async throws {
+        let result = try await Auth.auth().createUser(
+            withEmail: email,
+            password: password
+        )
+
+        user = result.user
+        isEmailVerified = result.user.isEmailVerified
+
+        // Send verification email before granting app access.
+        try await result.user.sendEmailVerification()
+    }
+
+    func signIn(
+        email: String,
+        password: String
+    ) async throws {
+        let result = try await Auth.auth().signIn(
+            withEmail: email,
+            password: password
+        )
+
+        user = result.user
+        isEmailVerified = result.user.isEmailVerified
+    }
+
+    func refreshEmailVerification() async throws {
+        guard let currentUser = Auth.auth().currentUser else { return }
+        try await currentUser.reload()
+        guard let refreshedUser = Auth.auth().currentUser else { return }
+        user = refreshedUser
+        isEmailVerified = refreshedUser.isEmailVerified
+        if refreshedUser.isEmailVerified {
+            await loadProfile(for: refreshedUser.uid)
+        }
+    }
+
+    func resendVerificationEmail() async throws {
+        guard let currentUser = Auth.auth().currentUser,
+              !currentUser.isEmailVerified else { return }
+        try await currentUser.sendEmailVerification()
+    }
+
+    func resetPassword(email: String) async throws {
+        try await Auth.auth().sendPasswordReset(withEmail: email)
+    }
+
+    func loadProfile(for uid: String) async {
+        do {
+            let snapshot = try await db.collection("users").document(uid).getDocument()
+            let data = snapshot.data()
+
+            guard user?.uid == uid else { return }
+            smileName = data?["smileName"] as? String ?? ""
+            country = data?["country"] as? String ?? ""
+            hasCompletedProfile = !smileName.isEmpty
+        } catch {
+            guard user?.uid == uid else { return }
+            smileName = ""
+            country = ""
+            hasCompletedProfile = false
+        }
+    }
+
+
+    func saveProfile(
+        smileName: String,
+        country: String
+    ) async throws {
+        guard let user else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Please sign in again."
+                ]
+            )
+        }
+
+        let response = try await FirebaseFunctionsService.shared
+            .saveProfile(
+                smileName: smileName.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                ),
+                country: country.trimmingCharacters(
+                    in: .whitespacesAndNewlines
+                )
+            )
+
+        guard response["success"] as? Bool == true else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 2,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Unable to save your profile."
+                ]
+            )
+        }
+
+        guard self.user?.uid == user.uid else { return }
+
+        self.smileName = response["smileName"] as? String ?? smileName
+        self.country = response["country"] as? String ?? country
+        self.hasCompletedProfile = true
+    }
+
+
+    func signOut() throws {
+        try Auth.auth().signOut()
+        user = nil
+        isEmailVerified = false
+        hasCompletedProfile = false
+        smileName = ""
+        country = ""
+    }
+}
