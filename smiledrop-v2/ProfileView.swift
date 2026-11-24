@@ -65,7 +65,7 @@ struct ProfileView: View {
                                         Task {
                                             await deleteAccount()
                                         }
-                                    },
+                                    }  ,
                                     onCancelDeletion: {
                                         showProfileMenu = false
                                     }
