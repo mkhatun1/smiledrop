@@ -42,7 +42,8 @@ struct ProfileView: View {
                     .padding(.bottom, 20)
             }
             .background(Color.blue.opacity(0.06))
-            .navigationTitle("Profile")
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
