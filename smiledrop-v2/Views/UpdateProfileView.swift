@@ -11,11 +11,20 @@ import SwiftUI
 struct UpdateProfileView: View {
     @EnvironmentObject private var authManager: AuthManager
 
+    
     @State private var smileName = ""
     @State private var country = ""
     @State private var isSaving = false
     @State private var showMessage = false
     @State private var message = ""
+    
+    private var hasChanges: Bool {
+        smileName.trimmingCharacters(in: .whitespacesAndNewlines)
+            != authManager.smileName ||
+        country.trimmingCharacters(in: .whitespacesAndNewlines)
+            != authManager.country
+    }
+    
 
     var body: some View {
         Form {
@@ -72,7 +81,7 @@ struct UpdateProfileView: View {
                         Spacer()
                     }
                 }
-                .disabled(isSaving)
+                .disabled(isSaving || !hasChanges)
             }
         }
         .navigationTitle("Update Profile")
@@ -88,7 +97,11 @@ struct UpdateProfileView: View {
         }
     }
 
+    @MainActor
     private func saveProfile() {
+
+        guard !isSaving else { return }
+
         let cleanName = smileName.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
@@ -103,10 +116,49 @@ struct UpdateProfileView: View {
             return
         }
 
-        // TODO: Connect to the existing Firebase profile-update
-        // Cloud Function, preserving Smile Name uniqueness checks.
-        message = "Profile editing is not connected yet."
-        showMessage = true
+        guard cleanName.count >= 3, cleanName.count <= 30 else {
+            message = "Smile Name must be between 3 and 30 characters."
+            showMessage = true
+            return
+        }
+
+        guard cleanCountry.count >= 2, cleanCountry.count <= 80 else {
+            message = "Please enter a valid country."
+            showMessage = true
+            return
+        }
+
+        guard cleanName != authManager.smileName ||
+              cleanCountry != authManager.country else {
+            message = "No changes were made."
+            showMessage = true
+            return
+        }
+
+        isSaving = true
+
+        Task {
+            defer {
+                isSaving = false
+            }
+
+            do {
+                try await authManager.saveProfile(
+                    smileName: cleanName,
+                    country: cleanCountry
+                )
+
+                smileName = authManager.smileName
+                country = authManager.country
+
+                message = "Your profile has been updated successfully."
+
+            } catch {
+                message = error.localizedDescription
+            }
+
+            showMessage = true
+        }
     }
     
     private func sendPasswordReset() {
