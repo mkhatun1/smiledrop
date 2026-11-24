@@ -77,7 +77,21 @@ struct SettingsView: View {
 
                 .buttonStyle(.plain)
 
+                Text("Preferences")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
 
+                NavigationLink {
+                    AppearanceSettingsView()
+                } label: {
+                    settingsRow(
+                        "Appearance",
+                        icon: "circle.lefthalf.filled"
+                    )
+                }
+                .buttonStyle(.plain)
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
 
                 Text("Support")
 

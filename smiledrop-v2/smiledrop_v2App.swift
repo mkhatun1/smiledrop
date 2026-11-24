@@ -64,9 +64,13 @@ struct smiledrop_v2App: App {
         #endif
     }
 
+    @AppStorage("appAppearance")
+    private var appAppearance: AppAppearance = .system
+    
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .preferredColorScheme(appAppearance.colorScheme)
         }
     }
 }
