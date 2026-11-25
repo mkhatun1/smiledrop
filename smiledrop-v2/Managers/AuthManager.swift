@@ -11,6 +11,10 @@ final class AuthManager: ObservableObject {
     @Published var country = ""
     @Published var isEmailVerified = false
     @Published private(set) var phoneNumber: String?
+    
+    @Published private(set) var isDeletingAccount = false
+
+    @Published var accountDeletionError: String?
 
     var isPhoneVerified: Bool {
         guard let phoneNumber else { return false }
@@ -276,6 +280,44 @@ final class AuthManager: ObservableObject {
         hasCompletedProfile = false
         smileName = ""
         country = ""
+    }
+    
+    func deleteAccount() async {
+
+        guard !isDeletingAccount, user != nil else {
+            return
+        }
+
+        accountDeletionError = nil
+        isDeletingAccount = true
+
+        defer {
+            isDeletingAccount = false
+        }
+
+        do {
+
+            let response = try await
+                FirebaseFunctionsService.shared.deleteAccount()
+
+            guard response["success"] as? Bool == true else {
+
+                throw NSError(
+                    domain: "SmileDrop",
+                    code: -1,
+                    userInfo: [
+                        NSLocalizedDescriptionKey:
+                            "Account deletion could not be confirmed."
+                    ]
+                )
+            }
+
+            try signOut()
+
+        } catch {
+
+            accountDeletionError = error.localizedDescription
+        }
     }
     
     

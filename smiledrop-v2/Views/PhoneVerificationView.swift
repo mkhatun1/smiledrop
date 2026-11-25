@@ -20,6 +20,10 @@ struct PhoneVerificationView: View {
     @State private var errorMessage = ""
     @State private var showError = false
     @State private var selectedRegion = "US"
+    
+    @State private var resendAvailableAt = Date.distantPast
+
+    private let resendCooldown: TimeInterval = 60
 
     private struct CountryOption: Identifiable {
 
@@ -163,6 +167,7 @@ struct PhoneVerificationView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(6)
                         }
+
                         .buttonStyle(.borderedProminent)
                         .disabled(
                             manager.isVerifying ||
@@ -170,7 +175,65 @@ struct PhoneVerificationView: View {
                             verificationCode.count != 6
                         )
 
-                    } else {
+                        // MARK: - Resend Verification Code
+
+                        VStack(spacing: 8) {
+
+                            Text("Didn't receive a code?")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+
+                                let remaining = max(
+                                    0,
+                                    Int(ceil(
+                                        resendAvailableAt.timeIntervalSince(context.date)
+                                    ))
+                                )
+
+                                Button {
+
+                                    Task {
+                                        await sendCode()
+                                    }
+
+                                } label: {
+
+                                    if manager.isSendingCode {
+
+                                        ProgressView()
+
+                                    } else if remaining > 0 {
+
+                                        Text(
+                                            String(
+                                                format: "Resend code in %02d:%02d",
+                                                remaining / 60,
+                                                remaining % 60
+                                            )
+                                        )
+
+                                    } else {
+
+                                        Text("Resend Verification Code")
+                                    }
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(
+                                    remaining > 0 ? Color.gray : Color.blue
+                                )
+                                .disabled(
+                                    remaining > 0 ||
+                                    manager.isSendingCode ||
+                                    manager.isVerifying
+                                )
+                            }
+                        }
+                        .padding(.top, 8)
+
+                        } else {
+
 
                         Button {
                             Task {
@@ -223,7 +286,15 @@ struct PhoneVerificationView: View {
     }
 
     
+    
     private func sendCode() async {
+
+        guard !manager.isSendingCode,
+              !manager.isVerifying,
+              Date() >= resendAvailableAt
+        else {
+            return
+        }
 
         let input = phoneNumber.trimmingCharacters(
             in: .whitespacesAndNewlines
@@ -256,10 +327,14 @@ struct PhoneVerificationView: View {
 
         do {
 
-            verificationCode = ""
-
             try await manager.sendVerificationCode(
                 phoneNumber: number
+            )
+
+            verificationCode = ""
+
+            resendAvailableAt = Date().addingTimeInterval(
+                resendCooldown
             )
 
         } catch {
@@ -268,6 +343,7 @@ struct PhoneVerificationView: View {
             showError = true
         }
     }
+
 
 
     private func verifyCode() async {

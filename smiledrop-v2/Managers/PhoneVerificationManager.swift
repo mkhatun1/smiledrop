@@ -39,13 +39,8 @@ final class PhoneVerificationManager: ObservableObject {
         }
 
         isSendingCode = true
-        codeSent = false
-        verificationID = nil
-        verificationUserID = nil
 
-        defer {
-            isSendingCode = false
-        }
+        defer { isSendingCode = false }
 
         let id = try await PhoneAuthProvider.provider()
             .verifyPhoneNumber(
