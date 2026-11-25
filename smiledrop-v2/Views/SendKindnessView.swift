@@ -12,7 +12,7 @@ struct SendKindnessView: View {
     @State private var showCustomMessage = false
 
     private let readyMadeMessages = [
-        "You are stronger than you realize.Keep going! 💙",
+        "You are stronger than you realize. Keep going! 💙",
         "You matter, and the world is better with you in it. ✨",
         "Whatever today brings, you do not have to face it without hope. 💖"
     ]

@@ -161,34 +161,8 @@ struct UpdateProfileView: View {
         }
         
         .sheet(isPresented: $showPhoneVerification) {
-
-            NavigationStack {
-
-                VStack(spacing: 20) {
-
-                    Image(systemName: "phone.badge.checkmark")
-                        .font(.system(size: 50))
-                        .foregroundStyle(.blue)
-
-                    Text("Verify Your Phone Number")
-                        .font(.title2.bold())
-
-                    Text("Phone verification is coming soon.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding()
-                .navigationTitle("Phone Verification")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-
-                    ToolbarItem(placement: .cancellationAction) {
-
-                        Button("Cancel") {
-                            showPhoneVerification = false
-                        }
-                    }
-                }
-            }
+            PhoneVerificationView()
+                .environmentObject(authManager)
         }
         
         .alert("SmileDrop", isPresented: $showMessage) {

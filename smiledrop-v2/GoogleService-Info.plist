@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>804888305576-rikmhamsmv60jb8pfgrq74hlm6lt5ss5.apps.googleusercontent.com</string>
+	<string>804888305576-p27vr581qvkj8sbjdtfevf0sqi9688ih.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.804888305576-rikmhamsmv60jb8pfgrq74hlm6lt5ss5</string>
+	<string>com.googleusercontent.apps.804888305576-p27vr581qvkj8sbjdtfevf0sqi9688ih</string>
 	<key>API_KEY</key>
 	<string>AIzaSyARuLbsGWUMjgEm5VSCVrkI5RcTRVRfIE8</string>
 	<key>GCM_SENDER_ID</key>
@@ -13,7 +13,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.tinytinydots.smiledrop</string>
+	<string>com.intellectllc.smiledrop-v2.smiledrop-v2</string>
 	<key>PROJECT_ID</key>
 	<string>smiledrop-v2</string>
 	<key>STORAGE_BUCKET</key>
@@ -29,6 +29,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:804888305576:ios:14e3525053b5c6ad1d879d</string>
+	<string>1:804888305576:ios:92743050a3721c2a1d879d</string>
 </dict>
 </plist>

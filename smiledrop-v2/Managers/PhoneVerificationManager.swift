@@ -8,6 +8,7 @@
 
 import SwiftUI
 import FirebaseAuth
+import PhoneNumberKit
 
 @MainActor
 final class PhoneVerificationManager: ObservableObject {
