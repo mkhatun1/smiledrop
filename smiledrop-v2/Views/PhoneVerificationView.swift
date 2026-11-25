@@ -19,6 +19,47 @@ struct PhoneVerificationView: View {
     @State private var verificationCode = ""
     @State private var errorMessage = ""
     @State private var showError = false
+    @State private var selectedRegion = "US"
+
+    private struct CountryOption: Identifiable {
+
+        let id: String
+        let name: String
+        let dialingCode: String
+    }
+
+    private var countries: [CountryOption] {
+
+        Locale.Region.isoRegions.compactMap { region in
+
+            let code = region.identifier
+
+            guard let name = Locale(identifier: "en_US")
+                .localizedString(forRegionCode: code),
+
+                  let dialingCode = PhoneNumberService.shared
+                    .dialingCode(for: code)
+
+            else {
+                return nil
+            }
+
+            return CountryOption(
+                id: code,
+                name: name,
+                dialingCode: dialingCode
+            )
+
+        }.sorted {
+            $0.name < $1.name
+        }
+    }
+
+    private var selectedDialingCode: String {
+
+        PhoneNumberService.shared
+            .dialingCode(for: selectedRegion) ?? "+1"
+    }
 
     var body: some View {
 
@@ -38,13 +79,71 @@ struct PhoneVerificationView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
 
-                    TextField("+17025551234", text: $phoneNumber)
-                        .keyboardType(.phonePad)
-                        .textContentType(.telephoneNumber)
+
+
+                    VStack(alignment: .leading, spacing: 8) {
+
+                        Text("Phone Number")
+                            .font(.headline)
+
+                        HStack(spacing: 10) {
+
+                            // Country code dropdown
+
+                            Menu {
+
+                                ForEach(countries) { country in
+
+                                    Button {
+
+                                        selectedRegion = country.id
+
+                                    } label: {
+
+                                        Text(
+                                            "\(countryFlag(for: country.id)) \(country.name) (\(country.dialingCode))"
+                                        )
+                                    }
+                                }
+
+                            } label: {
+
+                                HStack(spacing: 6) {
+
+                                    Text(countryFlag(for: selectedRegion))
+
+                                    Text(selectedDialingCode)
+                                        .fontWeight(.medium)
+
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                            }
+
+                            Divider()
+                                .frame(height: 24)
+
+                            // Phone number input
+
+                            TextField("Phone number", text: $phoneNumber)
+                                .keyboardType(.phonePad)
+                                .textContentType(.telephoneNumber)
+                                .frame(maxWidth: .infinity)
+                        }
                         .padding()
                         .background(.ultraThinMaterial)
                         .cornerRadius(14)
-                        .disabled(manager.codeSent || manager.isSendingCode)
+                        .disabled(
+                            manager.codeSent ||
+                            manager.isSendingCode ||
+                            manager.isVerifying
+                        )
+                    }
+
+
 
                     if manager.codeSent {
 
@@ -109,28 +208,67 @@ struct PhoneVerificationView: View {
         }
     }
 
+    
+    private func countryFlag(for region: String) -> String {
+
+        region.uppercased().unicodeScalars.compactMap {
+
+            UnicodeScalar(127397 + $0.value)
+
+        }.map {
+
+            String($0)
+
+        }.joined()
+    }
+
+    
     private func sendCode() async {
 
-        let number = phoneNumber
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let input = phoneNumber.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
 
-        guard number.range(
-            of: "^\\+[1-9][0-9]{6,14}$",
-            options: .regularExpression
-        ) != nil else {
-            errorMessage = "Enter a valid phone number including the country code."
+        guard !input.hasPrefix("+"),
+
+              let number = PhoneNumberService.shared
+                .normalizedNumber(
+                    from: input,
+                    region: selectedRegion
+                ),
+
+              number.hasPrefix(selectedDialingCode),
+
+              PhoneNumberService.shared.countryCode(
+                  from: number
+              ) == selectedRegion
+
+        else {
+
+            errorMessage = """
+            Please enter a valid phone number for \
+            the selected country without the country code.
+            """
+
             showError = true
             return
         }
 
         do {
+
             verificationCode = ""
-            try await manager.sendVerificationCode(phoneNumber: number)
+
+            try await manager.sendVerificationCode(
+                phoneNumber: number
+            )
+
         } catch {
+
             errorMessage = error.localizedDescription
             showError = true
         }
     }
+
 
     private func verifyCode() async {
         do {

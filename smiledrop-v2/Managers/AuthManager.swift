@@ -17,6 +17,28 @@ final class AuthManager: ObservableObject {
         return !phoneNumber.isEmpty
     }
 
+    var verifiedCountry: String? {
+
+        guard let phoneNumber, isPhoneVerified else {
+            return nil
+        }
+
+        return PhoneNumberService.shared
+            .countryName(from: phoneNumber)
+    }
+
+    var isAccountReady: Bool {
+
+        guard isEmailVerified,
+              isPhoneVerified,
+              hasCompletedProfile,
+              let verifiedCountry else {
+            return false
+        }
+
+        return country == verifiedCountry
+    }
+    
     private let db = Firestore.firestore()
     private var authListener: AuthStateDidChangeListenerHandle?
 
@@ -69,6 +91,7 @@ final class AuthManager: ObservableObject {
         )
 
         user = result.user
+        phoneNumber = result.user.phoneNumber
         isEmailVerified = result.user.isEmailVerified
 
         // Send verification email before granting app access.
@@ -85,6 +108,7 @@ final class AuthManager: ObservableObject {
         )
 
         user = result.user
+        phoneNumber = result.user.phoneNumber
         isEmailVerified = result.user.isEmailVerified
     }
 
@@ -142,15 +166,24 @@ final class AuthManager: ObservableObject {
                 ]
             )
         }
+        
+        guard let verifiedCountry else {
+            throw NSError(
+                domain: "SmileDrop",
+                code: 3,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Please verify your phone number first."
+                ]
+            )
+        }
 
         let response = try await FirebaseFunctionsService.shared
             .saveProfile(
                 smileName: smileName.trimmingCharacters(
                     in: .whitespacesAndNewlines
                 ),
-                country: country.trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                )
+                country: verifiedCountry
             )
 
         guard response["success"] as? Bool == true else {
@@ -167,7 +200,7 @@ final class AuthManager: ObservableObject {
         guard self.user?.uid == user.uid else { return }
 
         self.smileName = response["smileName"] as? String ?? smileName
-        self.country = response["country"] as? String ?? country
+        self.country = response["country"] as? String ?? verifiedCountry
         self.hasCompletedProfile = true
     }
 
