@@ -1,3 +1,4 @@
+
 //
 //  ChangePasswordView.swift
 //  smiledrop-v2
@@ -5,8 +6,8 @@
 //  Created by Mahfuza Khatun on 11/25/26.
 //
 
-
 import SwiftUI
+import UIKit
 
 struct ChangePasswordView: View {
 
@@ -17,36 +18,40 @@ struct ChangePasswordView: View {
     @State private var newPassword = ""
     @State private var confirmPassword = ""
 
+    @State private var showCurrentPassword = false
+    @State private var showNewPassword = false
+    @State private var showConfirmPassword = false
+
     @State private var isUpdating = false
     @State private var showAlert = false
     @State private var updateSuccessful = false
     @State private var alertMessage = ""
 
-    private var hasMinimumLength: Bool {
+    // MARK: - Password Validation
 
+    private var hasMinimumLength: Bool {
         newPassword.count >= 8
     }
 
     private var isDifferentPassword: Bool {
-
         !newPassword.isEmpty &&
         newPassword != currentPassword
     }
 
     private var passwordsMatch: Bool {
-
         !newPassword.isEmpty &&
         newPassword == confirmPassword
     }
 
     private var canUpdate: Bool {
-
         !currentPassword.isEmpty &&
         hasMinimumLength &&
         isDifferentPassword &&
         passwordsMatch &&
         !isUpdating
     }
+
+    // MARK: - Main View
 
     var body: some View {
 
@@ -66,66 +71,54 @@ struct ChangePasswordView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
 
-                // Current password
+                // Current Password
 
                 VStack(alignment: .leading, spacing: 8) {
 
                     Text("Current Password")
                         .font(.headline)
 
-                    SecureField(
+                    passwordField(
                         "Enter current password",
-                        text: $currentPassword
+                        text: $currentPassword,
+                        isVisible: $showCurrentPassword,
+                        contentType: .password
                     )
-                    .textContentType(.password)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding()
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(14)
                 }
 
                 Divider()
 
-                // New password
+                // New Password
 
                 VStack(alignment: .leading, spacing: 8) {
 
                     Text("New Password")
                         .font(.headline)
 
-                    SecureField(
+                    passwordField(
                         "Enter new password",
-                        text: $newPassword
+                        text: $newPassword,
+                        isVisible: $showNewPassword,
+                        contentType: .newPassword
                     )
-                    .textContentType(.newPassword)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding()
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(14)
                 }
 
-                // Confirm password
+                // Confirm New Password
 
                 VStack(alignment: .leading, spacing: 8) {
 
                     Text("Confirm New Password")
                         .font(.headline)
 
-                    SecureField(
+                    passwordField(
                         "Confirm new password",
-                        text: $confirmPassword
+                        text: $confirmPassword,
+                        isVisible: $showConfirmPassword,
+                        contentType: .newPassword
                     )
-                    .textContentType(.newPassword)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .padding()
-                    .background(.ultraThinMaterial)
-                    .cornerRadius(14)
                 }
 
-                // Password requirements
+                // Password Requirements
 
                 VStack(alignment: .leading, spacing: 10) {
 
@@ -149,7 +142,7 @@ struct ChangePasswordView: View {
                     alignment: .leading
                 )
 
-                // Update password button
+                // Update Password Button
 
                 Button {
 
@@ -210,6 +203,67 @@ struct ChangePasswordView: View {
         }
     }
 
+    // MARK: - Reusable Password Field
+
+    private func passwordField(
+        _ placeholder: String,
+        text: Binding<String>,
+        isVisible: Binding<Bool>,
+        contentType: UITextContentType
+    ) -> some View {
+
+        HStack(spacing: 12) {
+
+            Group {
+
+                if isVisible.wrappedValue {
+
+                    TextField(
+                        placeholder,
+                        text: text
+                    )
+
+                } else {
+
+                    SecureField(
+                        placeholder,
+                        text: text
+                    )
+                }
+            }
+            .textContentType(contentType)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+
+            Button {
+
+                isVisible.wrappedValue.toggle()
+
+            } label: {
+
+                Image(
+                    systemName: isVisible.wrappedValue
+                    ? "eye.slash"
+                    : "eye"
+                )
+                .font(.system(size: 18))
+                .foregroundStyle(.secondary)
+                .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                isVisible.wrappedValue
+                ? "Hide password"
+                : "Show password"
+            )
+        }
+        .padding()
+        .background(.ultraThinMaterial)
+        .cornerRadius(14)
+    }
+
+    // MARK: - Password Requirement Row
+
     private func requirementRow(
         _ title: String,
         isMet: Bool
@@ -232,6 +286,8 @@ struct ChangePasswordView: View {
         .font(.footnote)
     }
 
+    // MARK: - Update Password
+
     @MainActor
     private func updatePassword() async {
 
@@ -239,6 +295,10 @@ struct ChangePasswordView: View {
 
         isUpdating = true
         updateSuccessful = false
+
+        showCurrentPassword = false
+        showNewPassword = false
+        showConfirmPassword = false
 
         defer {
             isUpdating = false
