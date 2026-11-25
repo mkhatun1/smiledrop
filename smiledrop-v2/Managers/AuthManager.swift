@@ -10,6 +10,12 @@ final class AuthManager: ObservableObject {
     @Published var smileName = ""
     @Published var country = ""
     @Published var isEmailVerified = false
+    @Published private(set) var phoneNumber: String?
+
+    var isPhoneVerified: Bool {
+        guard let phoneNumber else { return false }
+        return !phoneNumber.isEmpty
+    }
 
     private let db = Firestore.firestore()
     private var authListener: AuthStateDidChangeListenerHandle?
@@ -20,6 +26,7 @@ final class AuthManager: ObservableObject {
                 guard let self else { return }
 
                 self.user = user
+                self.phoneNumber = user?.phoneNumber
                 self.isEmailVerified = user?.isEmailVerified ?? false
 
                 if let user, user.isEmailVerified {
@@ -86,6 +93,7 @@ final class AuthManager: ObservableObject {
         try await currentUser.reload()
         guard let refreshedUser = Auth.auth().currentUser else { return }
         user = refreshedUser
+        phoneNumber = refreshedUser.phoneNumber
         isEmailVerified = refreshedUser.isEmailVerified
         if refreshedUser.isEmailVerified {
             await loadProfile(for: refreshedUser.uid)
@@ -167,9 +175,33 @@ final class AuthManager: ObservableObject {
     func signOut() throws {
         try Auth.auth().signOut()
         user = nil
+        phoneNumber = nil
         isEmailVerified = false
         hasCompletedProfile = false
         smileName = ""
         country = ""
     }
+    
+    
+    func refreshPhoneStatus() async throws {
+        
+        guard let currentUser = Auth.auth().currentUser else {
+            phoneNumber = nil
+            return
+        }
+
+        let uid = currentUser.uid
+
+        try await currentUser.reload()
+
+        guard let refreshedUser = Auth.auth().currentUser,
+              refreshedUser.uid == uid,
+              user?.uid == uid else {
+            return
+        }
+
+        user = refreshedUser
+        phoneNumber = refreshedUser.phoneNumber
+    }
+    
 }

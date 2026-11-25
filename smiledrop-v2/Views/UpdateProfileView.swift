@@ -17,6 +17,19 @@ struct UpdateProfileView: View {
     @State private var isSaving = false
     @State private var showMessage = false
     @State private var message = ""
+    @State private var showPhoneVerification = false
+    
+    
+    private var maskedPhoneNumber: String {
+
+        guard let number = authManager.phoneNumber,
+              !number.isEmpty else {
+            return "Not added"
+        }
+
+        return "•••••• \(number.suffix(4))"
+    }
+    
     
     private var hasChanges: Bool {
         smileName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,6 +58,62 @@ struct UpdateProfileView: View {
                     .foregroundStyle(.secondary)
             }
 
+            
+            Section {
+
+                HStack {
+                    Text("Phone Number")
+
+                    Spacer()
+
+                    Text(maskedPhoneNumber)
+                        .foregroundStyle(.secondary)
+                }
+
+                if authManager.isPhoneVerified {
+
+                    Label(
+                        "Verified",
+                        systemImage: "checkmark.circle.fill"
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.green)
+
+                } else {
+
+                    Button {
+                        showPhoneVerification = true
+                    } label: {
+
+                        HStack {
+
+                            Image(systemName: "phone")
+                                .foregroundStyle(.blue)
+
+                            Text("Add Phone Number")
+                                .foregroundStyle(.primary)
+
+                            Spacer()
+
+                            Image(systemName: "chevron.right")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+            } header: {
+
+                Text("Phone Number")
+
+            } footer: {
+
+                Text("""
+                Your phone number is private and is not \
+                shared with other SmileDrop users.
+                """)
+            }
+            
+            
             Section("Password") {
                 Button {
                     sendPasswordReset()
@@ -90,6 +159,38 @@ struct UpdateProfileView: View {
             smileName = authManager.smileName
             country = authManager.country
         }
+        
+        .sheet(isPresented: $showPhoneVerification) {
+
+            NavigationStack {
+
+                VStack(spacing: 20) {
+
+                    Image(systemName: "phone.badge.checkmark")
+                        .font(.system(size: 50))
+                        .foregroundStyle(.blue)
+
+                    Text("Verify Your Phone Number")
+                        .font(.title2.bold())
+
+                    Text("Phone verification is coming soon.")
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+                .navigationTitle("Phone Verification")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+
+                    ToolbarItem(placement: .cancellationAction) {
+
+                        Button("Cancel") {
+                            showPhoneVerification = false
+                        }
+                    }
+                }
+            }
+        }
+        
         .alert("SmileDrop", isPresented: $showMessage) {
             Button("OK", role: .cancel) {}
         } message: {
