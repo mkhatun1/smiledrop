@@ -133,6 +133,69 @@ final class AuthManager: ObservableObject {
     func resetPassword(email: String) async throws {
         try await Auth.auth().sendPasswordReset(withEmail: email)
     }
+    
+    
+    func changePassword(
+        currentPassword: String,
+        newPassword: String
+    ) async throws {
+
+        guard let currentUser = Auth.auth().currentUser,
+              let email = currentUser.email else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: 10,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Please sign in again."
+                ]
+            )
+        }
+
+        guard newPassword.count >= 8,
+              newPassword != currentPassword else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: 11,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Please choose a different password with at least 8 characters."
+                ]
+            )
+        }
+
+        let credential = EmailAuthProvider.credential(
+            withEmail: email,
+            password: currentPassword
+        )
+
+        // Verify the user's current password.
+
+        _ = try await currentUser.reauthenticate(
+            with: credential
+        )
+
+        guard Auth.auth().currentUser?.uid == currentUser.uid else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: 12,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Your account session has changed. Please sign in again."
+                ]
+            )
+        }
+
+        // Update the password.
+
+        try await currentUser.updatePassword(
+            to: newPassword
+        )
+    }
+
 
     func loadProfile(for uid: String) async {
         do {

@@ -1,3 +1,4 @@
+
 //
 //  UpdateProfileView.swift
 //  smiledrop-v2
@@ -5,51 +6,106 @@
 //  Created by Mahfuza Khatun on 11/23/26.
 //
 
-
 import SwiftUI
 
 struct UpdateProfileView: View {
+
     @EnvironmentObject private var authManager: AuthManager
 
-    
     @State private var smileName = ""
-    @State private var country = ""
     @State private var isSaving = false
     @State private var showMessage = false
     @State private var message = ""
     @State private var showPhoneVerification = false
-    
-    
+
     private var maskedPhoneNumber: String {
 
         guard let number = authManager.phoneNumber,
               !number.isEmpty else {
+
             return "Not added"
         }
 
         return "•••••• \(number.suffix(4))"
     }
-    
-    
-    private var hasChanges: Bool {
-        smileName.trimmingCharacters(in: .whitespacesAndNewlines)
-            != authManager.smileName ||
-        country.trimmingCharacters(in: .whitespacesAndNewlines)
-            != authManager.country
+
+    private var cleanedSmileName: String {
+
+        smileName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
     }
-    
+
+    private var isSmileNameValid: Bool {
+
+        cleanedSmileName.range(
+            of: "^[A-Za-z0-9_]{3,20}$",
+            options: .regularExpression
+        ) != nil
+    }
+
+    private var hasChanges: Bool {
+
+        cleanedSmileName != authManager.smileName
+    }
 
     var body: some View {
+
         Form {
-            Section("Public Profile") {
+
+            // MARK: - Public Profile
+
+            Section {
+
                 TextField("Smile Name", text: $smileName)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
 
-                TextField("Country", text: $country)
+                HStack {
+
+                    Text("Country")
+
+                    Spacer()
+
+                    Text(
+                        authManager.verifiedCountry
+                        ?? authManager.country
+                    )
+                    .foregroundStyle(.secondary)
+
+                    Image(systemName: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+            } header: {
+
+                Text("Public Profile")
+
+            } footer: {
+
+                VStack(alignment: .leading, spacing: 6) {
+
+                    Text(
+                        "Use 3–20 letters, numbers, or underscores for your Smile Name."
+                    )
+                    .foregroundStyle(
+                        smileName.isEmpty || isSmileNameValid
+                        ? Color.secondary
+                        : Color.red
+                    )
+
+                    Text(
+                        "Your country is determined by your verified phone number."
+                    )
+                    .foregroundStyle(.secondary)
+                }
             }
 
+            // MARK: - Account Email
+
             Section("Account Email") {
+
                 Text(authManager.user?.email ?? "")
                     .foregroundStyle(.secondary)
 
@@ -58,10 +114,12 @@ struct UpdateProfileView: View {
                     .foregroundStyle(.secondary)
             }
 
-            
+            // MARK: - Phone Number
+
             Section {
 
                 HStack {
+
                     Text("Phone Number")
 
                     Spacer()
@@ -82,7 +140,9 @@ struct UpdateProfileView: View {
                 } else {
 
                     Button {
+
                         showPhoneVerification = true
+
                     } label: {
 
                         HStack {
@@ -112,37 +172,57 @@ struct UpdateProfileView: View {
                 shared with other SmileDrop users.
                 """)
             }
-            
-            
-            Section("Password") {
-                Button {
-                    sendPasswordReset()
+
+            // MARK: - Password
+
+            Section {
+
+                NavigationLink {
+
+                    ChangePasswordView()
+                        .environmentObject(authManager)
+
                 } label: {
-                    HStack {
+
+                    HStack(spacing: 12) {
+
                         Image(systemName: "lock")
                             .foregroundStyle(.blue)
 
                         Text("Change Password")
                             .foregroundStyle(.primary)
-
-                        Spacer()
-
-                        Image(systemName: "chevron.right")
-                            .foregroundStyle(.secondary)
                     }
                 }
+
+            } header: {
+
+                Text("Password")
+
+            } footer: {
+
+                Text("Update your account password securely.")
             }
-            
+
+            // MARK: - Save Changes
+
             Section {
+
                 Button {
+
                     saveProfile()
+
                 } label: {
+
                     HStack {
+
                         Spacer()
 
                         if isSaving {
+
                             ProgressView()
+
                         } else {
+
                             Text("Save Changes")
                                 .font(.headline)
                         }
@@ -150,62 +230,66 @@ struct UpdateProfileView: View {
                         Spacer()
                     }
                 }
-                .disabled(isSaving || !hasChanges)
+                .disabled(
+                    isSaving ||
+                    !hasChanges ||
+                    !isSmileNameValid ||
+                    authManager.verifiedCountry == nil
+                )
             }
         }
         .navigationTitle("Update Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .disabled(isSaving)
         .onAppear {
+
             smileName = authManager.smileName
-            country = authManager.country
         }
-        
         .sheet(isPresented: $showPhoneVerification) {
+
             PhoneVerificationView()
                 .environmentObject(authManager)
         }
-        
         .alert("SmileDrop", isPresented: $showMessage) {
+
             Button("OK", role: .cancel) {}
+
         } message: {
+
             Text(message)
         }
     }
+
+    // MARK: - Save Profile
 
     @MainActor
     private func saveProfile() {
 
         guard !isSaving else { return }
 
-        let cleanName = smileName.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
+        guard isSmileNameValid else {
 
-        let cleanCountry = country.trimmingCharacters(
-            in: .whitespacesAndNewlines
-        )
+            message = """
+            Smile Name must contain 3–20 letters, \
+            numbers, or underscores.
+            """
 
-        guard !cleanName.isEmpty, !cleanCountry.isEmpty else {
-            message = "Smile Name and Country cannot be empty."
             showMessage = true
             return
         }
 
-        guard cleanName.count >= 3, cleanName.count <= 30 else {
-            message = "Smile Name must be between 3 and 30 characters."
+        guard let verifiedCountry = authManager.verifiedCountry else {
+
+            message = "Please verify your phone number first."
+
             showMessage = true
             return
         }
 
-        guard cleanCountry.count >= 2, cleanCountry.count <= 80 else {
-            message = "Please enter a valid country."
-            showMessage = true
-            return
-        }
+        guard hasChanges else {
 
-        guard cleanName != authManager.smileName ||
-              cleanCountry != authManager.country else {
             message = "No changes were made."
+
             showMessage = true
             return
         }
@@ -213,42 +297,25 @@ struct UpdateProfileView: View {
         isSaving = true
 
         Task {
+
             defer {
+
                 isSaving = false
             }
 
             do {
+
                 try await authManager.saveProfile(
-                    smileName: cleanName,
-                    country: cleanCountry
+                    smileName: cleanedSmileName,
+                    country: verifiedCountry
                 )
 
                 smileName = authManager.smileName
-                country = authManager.country
 
                 message = "Your profile has been updated successfully."
 
             } catch {
-                message = error.localizedDescription
-            }
 
-            showMessage = true
-        }
-    }
-    
-    private func sendPasswordReset() {
-        guard let email = authManager.user?.email,
-              !email.isEmpty else {
-            message = "No account email was found."
-            showMessage = true
-            return
-        }
-
-        Task {
-            do {
-                try await authManager.resetPassword(email: email)
-                message = "A password reset email has been sent to \(email)."
-            } catch {
                 message = error.localizedDescription
             }
 
