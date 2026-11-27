@@ -30,6 +30,8 @@ enum ActiveSheet: Identifiable {
 
 struct HomeView: View {
     @EnvironmentObject private var authManager: AuthManager
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
     @ObservedObject var smileRequestManager: SmileRequestManager
 
     private let db = Firestore.firestore()
@@ -38,7 +40,8 @@ struct HomeView: View {
     @State private var showSmileMatchPrompt = false
     @State private var requestErrorMessage = ""
     @State private var isShowingRequestError = false
-    @State private var activeSheet: ActiveSheet?// replacing multiple sheets with a single sheet
+    @State private var activeSheet: ActiveSheet?
+    @State private var showSendSmileDrop = false
 
     var body: some View {
         ScrollView {
@@ -107,57 +110,108 @@ struct HomeView: View {
             .padding(.bottom, 30)
         }
         .background(Color.blue.opacity(0.06))
-//        .alert(
-//            "Would you like us to find your Smile Match? 💙",
-//            isPresented: $showSmileMatchPrompt
-//        ) {
-//            Button("Yes, find my Smile Match") {
-//                beginMatchSearch()
-//            }
-//
-//            Button("Maybe later", role: .cancel) {
-//                selectedFeeling = nil
-//            }
-//        } message: {
-//            Text("""
-//            We'll reach out to someone who might send you a few \
-//            words of encouragement.
-//            """)
-//        }
-        .sheet(item: $activeSheet) { sheet in
-            switch sheet {
 
-            case .happy:
-                HappyView {
-                    // Open the sending flow after HappyView closes.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        activeSheet = .sendSmileDrop
+        
+        .allowsHitTesting(activeSheet == nil)
+        .accessibilityHidden(activeSheet != nil)
+        .overlay {
+            if let sheet = activeSheet {
+                GeometryReader { geometry in
+                    ZStack {
+                        Color.black.opacity(0.40)
+                            .ignoresSafeArea()
+                            .transition(.opacity)
+
+                        Group {
+                            switch sheet {
+
+                            case .happy:
+                                HappyView(
+                                    onDismiss: closePopup,
+                                    onSendSmileDrop: {
+                                        activeSheet = nil
+
+                                        DispatchQueue.main.asyncAfter(
+                                            deadline: .now() + 0.35
+                                        ) {
+                                            showSendSmileDrop = true
+                                        }
+                                    }
+                                )
+
+                            case .low:
+                                LowView(
+                                    onDismiss: closePopup,
+                                    onFindSmileMatch: {
+                                        activeSheet = nil
+                                        beginMatchSearch()
+                                    }
+                                )
+
+                            case .unsure:
+                                UnsureView(
+                                    onDismiss: closePopup,
+                                    onFindSmileMatch: {
+                                        activeSheet = nil
+                                        beginMatchSearch()
+                                    }
+                                )
+
+                            case .sendSmileDrop:
+                                EmptyView()
+                            }
+                        }
+                        .id(sheet.id)
+                        .frame(maxWidth: 400)
+                        .background(.regularMaterial)
+                        .clipShape(
+                            RoundedRectangle(cornerRadius: 26)
+                        )
+                        .shadow(
+                            color: .black.opacity(0.20),
+                            radius: 24,
+                            x: 0,
+                            y: 10
+                        )
+                        .padding(.horizontal, 24)
+                        .transition(
+                            reduceMotion
+                            ? .opacity
+                            : .scale(scale: 0.80)
+                                .combined(with: .opacity)
+                        )
+                        .accessibilityAddTraits(.isModal)
                     }
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity
+                    )
                 }
-                .presentationDetents([.medium])
-                
-            case .low:
-                LowView {
-                    activeSheet = nil
-                    beginMatchSearch()
-                }
-                .presentationDetents([.medium])
-
-            case .unsure:
-                UnsureView {
-                    activeSheet = nil
-                    beginMatchSearch()
-                }
-                .presentationDetents([.medium])
-
-            case .sendSmileDrop:
-                SendSmileDropView {
-                    activeSheet = nil
+                .zIndex(100)
+            }
+        }
+        .animation(
+            reduceMotion
+            ? .easeInOut(duration: 0.20)
+            : .spring(response: 0.35, dampingFraction: 0.80),
+            value: activeSheet?.id
+        )
+        .sheet(isPresented: $showSendSmileDrop, onDismiss: {
+            selectedFeeling = nil
+        }) {
+            SendSmileDropView(
+                onFinished: {
+                    showSendSmileDrop = false
+                    selectedFeeling = nil
+                },
+                onDismiss: {
+                    showSendSmileDrop = false
                     selectedFeeling = nil
                 }
-                .presentationDetents([.large])
-            }
-        }//close sheet
+            )
+            .presentationDetents([.large])
+        }
+        
         .alert("Smile Drop", isPresented: $isShowingRequestError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -165,7 +219,11 @@ struct HomeView: View {
         }
     }//close body
 
-    //Updated matchsearch func. replace old MiraMessage part with SmileRequestManager
+ 
+    private func closePopup() {
+        activeSheet = nil
+        selectedFeeling = nil
+    }
    
     private func beginMatchSearch() {
         guard authManager.user != nil else {

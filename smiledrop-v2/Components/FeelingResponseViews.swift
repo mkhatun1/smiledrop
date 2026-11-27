@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HappyView: View {
-    @Environment(\.dismiss) private var dismiss
+    let onDismiss: () -> Void
 
     let onSendSmileDrop: () -> Void
 
@@ -19,7 +19,6 @@ struct HappyView: View {
                 .foregroundColor(.gray)
 
             Button("Send a Smile Drop") {
-                dismiss()
                 onSendSmileDrop()
             }
             .font(.headline)
@@ -30,7 +29,7 @@ struct HappyView: View {
             .cornerRadius(14)
 
             Button("Maybe Later") {
-                dismiss()
+                onDismiss()
             }
             .foregroundColor(.gray)
         }//<-close Vstack
@@ -39,7 +38,7 @@ struct HappyView: View {
 }// <- close HappyView
 
 struct LowView: View {
-    @Environment(\.dismiss) private var dismiss
+    let onDismiss: () -> Void
 
     let onFindSmileMatch: () -> Void
 
@@ -57,7 +56,6 @@ struct LowView: View {
                 .foregroundColor(.gray)
 
             Button("Find my Smile Match") {
-                dismiss()
                 onFindSmileMatch()
             }
             .font(.headline)
@@ -68,7 +66,7 @@ struct LowView: View {
             .cornerRadius(14)
 
             Button("Maybe Later") {
-                dismiss()
+                onDismiss()
             }
             .foregroundColor(.gray)
         }
@@ -78,7 +76,7 @@ struct LowView: View {
 
 struct UnsureView: View {
 
-    @Environment(\.dismiss) var dismiss
+    let onDismiss: () -> Void
 
     let onFindSmileMatch: () -> Void
 
@@ -100,7 +98,6 @@ You're doing better than you think.
             .multilineTextAlignment(.center)
 
             Button("Find my Smile Match") {
-                dismiss()
                 onFindSmileMatch()
             }
             
@@ -110,8 +107,8 @@ You're doing better than you think.
             .foregroundColor(.white)
             .cornerRadius(14)
 
-            Button("Maybe Later"){
-                dismiss()
+            Button("Maybe Later") {
+                onDismiss()
             }
 
         } //<- close VStack

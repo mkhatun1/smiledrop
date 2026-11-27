@@ -82,12 +82,11 @@ struct ProfileView: View {
 
                                 SettingsView(
 
-                                    onDeleteRequested: {
-
+                                    onDeleteRequested: { feedback in
                                         showProfileMenu = false
 
                                         Task {
-                                            await deleteAccount()
+                                            await deleteAccount(feedback: feedback)
                                         }
                                     },
 
@@ -162,10 +161,11 @@ struct ProfileView: View {
     }
 
     // MARK: - Firebase Account Deletion
-
     @MainActor
-    private func deleteAccount() async {
+    private func deleteAccount(
+        feedback: AccountDeletionFeedback
+    ) async {
 
-        await authManager.deleteAccount()
+        await authManager.deleteAccount(feedback: feedback)
     }
 }

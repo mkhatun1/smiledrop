@@ -83,6 +83,52 @@ final class FirebaseFunctionsService {
     }
   
     
+    func confirmAge(dateOfBirth: String) async throws {
+
+        let result = try await functions
+            .httpsCallable("confirmAge")
+            .call([
+                "dateOfBirth": dateOfBirth
+            ])
+
+        guard let response = result.data as? [String: Any],
+              response["success"] as? Bool == true,
+              response["ageEligible"] as? Bool == true else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: 20,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Unable to confirm your age."
+                ]
+            )
+        }
+    }
+    
+    func checkAgeEligibility() async throws -> Bool {
+
+        let result = try await functions
+            .httpsCallable("checkAgeEligibility")
+            .call()
+
+        guard let response = result.data as? [String: Any],
+              let eligible = response["ageEligible"] as? Bool else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: 21,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Unable to check your age eligibility."
+                ]
+            )
+        }
+
+        return eligible
+    }
+    
+    
     func saveProfile(
         smileName: String,
         country: String
@@ -110,10 +156,26 @@ final class FirebaseFunctionsService {
     }
 
     
-    func deleteAccount() async throws -> [String: Any] {
+    func deleteAccount(
+        feedback: AccountDeletionFeedback? = nil
+    ) async throws -> [String: Any] {
+
+        let appVersion = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString"
+        ) as? String ?? "Unknown"
+
+        let buildNumber = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleVersion"
+        ) as? String ?? "Unknown"
+
         let result = try await functions
             .httpsCallable("deleteAccount")
-            .call()
+            .call([
+                "reason": feedback?.reason ?? "Not provided",
+                "additionalDetails": feedback?.additionalDetails ?? "",
+                "appVersion": appVersion,
+                "buildNumber": buildNumber
+            ])
 
         guard let response = result.data as? [String: Any] else {
             throw NSError(

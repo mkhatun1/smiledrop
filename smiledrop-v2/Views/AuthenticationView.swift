@@ -15,6 +15,7 @@ struct AuthenticationView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var confirmPassword = ""
+    @State private var dateOfBirth = Date()
     @State private var isCreatingAccount = false
     @State private var isWorking = false
     @State private var message = ""
@@ -65,12 +66,34 @@ struct AuthenticationView: View {
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
 
                     if isCreatingAccount {
+
                         SecureField("", text: $confirmPassword,
-                                    prompt: Text("Confirm password").foregroundColor(.secondary))
+                                    prompt: Text("Confirm password")
+                                        .foregroundColor(.secondary))
                             .textContentType(.newPassword)
                             .foregroundStyle(Color.primary)
                             .padding()
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .background(
+                                .ultraThinMaterial,
+                                in: RoundedRectangle(cornerRadius: 14)
+                            )
+
+                        DatePicker(
+                            "Date of Birth",
+                            selection: $dateOfBirth,
+                            in: ...Date(),
+                            displayedComponents: .date
+                        )
+                        .padding()
+                        .background(
+                            .ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: 14)
+                        )
+
+                        Text("Your date of birth is private and will not be shared with other users.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
                     }
                 }
 
@@ -145,6 +168,12 @@ struct AuthenticationView: View {
         }
 
         if isCreatingAccount {
+
+            guard AgeEligibility.isEligible(dateOfBirth) else {
+                showAlert("You must be at least 13 years old to use SmileDrop.")
+                return
+            }
+
             guard password.count >= 6 else {
                 showAlert("Your password must contain at least 6 characters.")
                 return
@@ -160,6 +189,9 @@ struct AuthenticationView: View {
             do {
                 if isCreatingAccount {
                     try await authManager.createAccount(email: cleanEmail, password: password)
+                    try await authManager.confirmAge(
+                        dateOfBirth: dateOfBirth
+                    )
                 } else {
                     try await authManager.signIn(email: cleanEmail, password: password)
                 }

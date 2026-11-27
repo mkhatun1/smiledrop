@@ -3,10 +3,10 @@ import FirebaseAuth
 import FirebaseFirestore
 
 struct SendSmileDropView: View {
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authManager: AuthManager
 
     let onFinished: () -> Void
+    let onDismiss: () -> Void
 
     @State private var selectedMessage: String?
     @State private var customMessage = ""
@@ -202,7 +202,7 @@ struct SendSmileDropView: View {
             .disabled(!canSend)
 
             Button("Maybe Later") {
-                dismiss()
+                onDismiss()
             }
             .foregroundStyle(.secondary)
             .disabled(isSending)
@@ -233,7 +233,6 @@ struct SendSmileDropView: View {
             .foregroundStyle(.secondary)
 
             Button("Done") {
-                dismiss()
                 onFinished()
             }
             .font(.headline)

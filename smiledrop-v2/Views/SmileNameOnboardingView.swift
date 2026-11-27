@@ -10,10 +10,31 @@ struct SmileNameOnboardingView: View {
     @State private var alertMessage = ""
     @State private var showAlert = false
     @State private var showPhoneVerification = false
+    @State private var dateOfBirth = Date()
+
+    // MARK: - Existing Profile
+
+    private var existingSmileName: String {
+        authManager.smileName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+    }
+
+    private var isExistingUser: Bool {
+        !existingSmileName.isEmpty
+    }
 
     private var cleanedSmileName: String {
-        smileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isExistingUser {
+            return existingSmileName
+        }
+
+        return smileName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
     }
+
+    // MARK: - Validation
 
     private var isSmileNameValid: Bool {
         cleanedSmileName.range(
@@ -22,12 +43,20 @@ struct SmileNameOnboardingView: View {
         ) != nil
     }
 
+    private var isAgeValid: Bool {
+        authManager.isAgeConfirmed ||
+        AgeEligibility.isEligible(dateOfBirth)
+    }
+
     private var canContinue: Bool {
-        isSmileNameValid &&
+        (isExistingUser || isSmileNameValid) &&
         authManager.isPhoneVerified &&
         authManager.verifiedCountry != nil &&
+        isAgeValid &&
         !isSaving
     }
+
+    // MARK: - User Interface
 
     var body: some View {
 
@@ -40,20 +69,66 @@ struct SmileNameOnboardingView: View {
                     Text("💙")
                         .font(.system(size: 72))
 
-                    Text("Complete Your Profile")
-                        .font(.system(
-                            size: 32,
-                            weight: .bold,
-                            design: .rounded
-                        ))
-                        .foregroundColor(.navy)
-                        .multilineTextAlignment(.center)
+                    Text(
+                        isExistingUser
+                        ? "Complete Verification"
+                        : "Complete Your Profile"
+                    )
+                    .font(.system(
+                        size: 32,
+                        weight: .bold,
+                        design: .rounded
+                    ))
+                    .foregroundColor(.navy)
+                    .multilineTextAlignment(.center)
 
-                    Text("Verify your phone number and choose how other Smile Matches will know you.")
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        isExistingUser
+                        ? "Complete your remaining verification steps to continue using SmileDrop."
+                        : "Verify your account and choose how other Smile Matches will know you."
+                    )
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
 
-                    // Phone verification
+                    // MARK: - Date of Birth
+
+                    if !authManager.isAgeConfirmed {
+
+                        VStack(alignment: .leading, spacing: 8) {
+
+                            Text("Date of Birth")
+                                .font(.headline)
+                                .foregroundColor(.navy)
+
+                            DatePicker(
+                                "Date of Birth",
+                                selection: $dateOfBirth,
+                                in: ...Date(),
+                                displayedComponents: .date
+                            )
+                            .labelsHidden()
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .leading
+                            )
+                            .padding()
+                            .background(.ultraThinMaterial)
+                            .cornerRadius(14)
+
+                            Text("You must be at least 13 years old. Your date of birth remains private.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+
+                            if !AgeEligibility.isEligible(dateOfBirth) {
+
+                                Text("Please select a valid date of birth.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                            }
+                        }
+                    }
+
+                    // MARK: - Phone Verification
 
                     VStack(alignment: .leading, spacing: 8) {
 
@@ -79,7 +154,9 @@ struct SmileNameOnboardingView: View {
                         } else {
 
                             Button {
+
                                 showPhoneVerification = true
+
                             } label: {
 
                                 HStack {
@@ -104,7 +181,7 @@ struct SmileNameOnboardingView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    // Automatically detected country
+                    // MARK: - Country
 
                     VStack(alignment: .leading, spacing: 8) {
 
@@ -136,38 +213,43 @@ struct SmileNameOnboardingView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    // Smile Name
+                    // MARK: - Smile Name (New Profiles Only)
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    if !isExistingUser {
 
-                        Text("Smile Name")
-                            .font(.headline)
-                            .foregroundColor(.navy)
+                        VStack(alignment: .leading, spacing: 8) {
 
-                        TextField(
-                            "Example: KindSoul",
-                            text: $smileName
-                        )
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding()
-                        .background(.ultraThinMaterial)
-                        .cornerRadius(14)
-                        .disabled(!authManager.isPhoneVerified)
+                            Text("Smile Name")
+                                .font(.headline)
+                                .foregroundColor(.navy)
 
-                        Text("Use 3–20 letters, numbers, or underscores. No spaces.")
-                            .font(.footnote)
-                            .foregroundColor(
-                                smileName.isEmpty || isSmileNameValid
-                                ? .gray
-                                : .red
+                            TextField(
+                                "Example: KindSoul",
+                                text: $smileName
                             )
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding()
+                            .background(.ultraThinMaterial)
+                            .cornerRadius(14)
+                            .disabled(!authManager.isPhoneVerified)
+
+                            Text("Use 3–20 letters, numbers, or underscores. No spaces.")
+                                .font(.footnote)
+                                .foregroundColor(
+                                    smileName.isEmpty || isSmileNameValid
+                                    ? .gray
+                                    : .red
+                                )
+                        }
                     }
 
-                    // Complete account
+                    // MARK: - Complete Account
 
                     Button {
+
                         saveProfile()
+
                     } label: {
 
                         Group {
@@ -179,8 +261,12 @@ struct SmileNameOnboardingView: View {
 
                             } else {
 
-                                Text("Complete Account")
-                                    .font(.headline)
+                                Text(
+                                    isExistingUser
+                                    ? "Complete Verification"
+                                    : "Complete Account"
+                                )
+                                .font(.headline)
                             }
                         }
                         .frame(maxWidth: .infinity)
@@ -195,7 +281,10 @@ struct SmileNameOnboardingView: View {
                     .cornerRadius(14)
                     .disabled(!canContinue)
 
+                    // MARK: - Sign Out
+
                     Button("Sign Out") {
+
                         try? authManager.signOut()
                     }
                     .foregroundStyle(.secondary)
@@ -204,11 +293,6 @@ struct SmileNameOnboardingView: View {
                 .padding(28)
             }
             .background(Color.blue.opacity(0.06))
-            .onAppear {
-                if smileName.isEmpty {
-                    smileName = authManager.smileName
-                }
-            }
             .sheet(isPresented: $showPhoneVerification) {
 
                 PhoneVerificationView()
@@ -225,6 +309,8 @@ struct SmileNameOnboardingView: View {
         }
     }
 
+    // MARK: - Save Profile
+
     private func saveProfile() {
 
         guard canContinue,
@@ -232,6 +318,8 @@ struct SmileNameOnboardingView: View {
         else {
             return
         }
+
+        let nameToSave = cleanedSmileName
 
         isSaving = true
 
@@ -243,8 +331,15 @@ struct SmileNameOnboardingView: View {
 
             do {
 
+                if !authManager.isAgeConfirmed {
+
+                    try await authManager.confirmAge(
+                        dateOfBirth: dateOfBirth
+                    )
+                }
+
                 try await authManager.saveProfile(
-                    smileName: cleanedSmileName,
+                    smileName: nameToSave,
                     country: country
                 )
 

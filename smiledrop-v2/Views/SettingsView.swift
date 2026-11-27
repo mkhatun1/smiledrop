@@ -22,7 +22,8 @@ import SwiftUI
 
 struct SettingsView: View {
 
-    let onDeleteRequested: () -> Void
+
+    let onDeleteRequested: (AccountDeletionFeedback) -> Void
     let onCancelDeletion: () -> Void
 
 
@@ -307,7 +308,8 @@ struct SettingsView: View {
 
 struct AccountManagementView: View {
 
-    let onDeleteRequested: () -> Void
+
+    let onDeleteRequested: (AccountDeletionFeedback) -> Void
     let onCancelDeletion: () -> Void
 
 
@@ -432,7 +434,8 @@ struct AccountManagementView: View {
 
 struct DeleteAccountReasonView: View {
 
-    let onDeleteRequested: () -> Void
+
+    let onDeleteRequested: (AccountDeletionFeedback) -> Void
     let onCancelDeletion: () -> Void
 
 
@@ -464,6 +467,8 @@ struct DeleteAccountReasonView: View {
         "I found a better alternative",
 
         "Technical issues / bugs",
+        
+        "Prefer not to say",
 
         "Other"
 
@@ -574,18 +579,33 @@ struct DeleteAccountReasonView: View {
                             .foregroundStyle(.secondary)
 
 
-
                         TextEditor(text: $additionalDetails)
-
                             .frame(minHeight: 100)
-
                             .scrollContentBackground(.hidden)
-
                             .padding(8)
-
                             .background(.ultraThinMaterial)
-
                             .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .onChange(of: additionalDetails) { _, newValue in
+                                if newValue.count > 1000 {
+                                    additionalDetails = String(newValue.prefix(1000))
+                                }
+                            }
+
+                        HStack {
+                            Text("Please do not include personal or contact information.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            Text("\(additionalDetails.count)/1000")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text("Limited feedback and account statistics may be retained for up to 24 months to help improve SmileDrop.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
 
                     }
 
@@ -630,17 +650,34 @@ struct DeleteAccountReasonView: View {
             "Permanently Delete Account?",
             isPresented: $showDeleteConfirmation
         ) {
+
             Button("Cancel Deletion", role: .cancel) {
                 onCancelDeletion()
             }
 
             Button("Permanently Delete Account", role: .destructive) {
-                guard canContinue else { return }
-                onDeleteRequested()
+
+                guard let selectedReason else { return }
+
+                let feedback = AccountDeletionFeedback(
+                    reason: selectedReason,
+                    additionalDetails: additionalDetails
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+
+                onDeleteRequested(feedback)
             }
+
         } message: {
+
             Text(
-                "Are you sure you want to permanently delete your SmileDrop account? Your profile and account data will be permanently deleted. This action cannot be undone."
+                """
+                Your account, email address, phone number and date of birth will be deleted.
+
+                Limited feedback and account statistics may be retained for up to 24 months for product improvement. Certain safety records may also be retained.
+
+                This action cannot be undone.
+                """
             )
         }
 
