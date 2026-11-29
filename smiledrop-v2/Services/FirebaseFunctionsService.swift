@@ -33,7 +33,7 @@ final class FirebaseFunctionsService {
         isCustom: Bool
     ) async throws -> [String: Any] {
 
-        print("🚀 Calling Firebase sendKindness")//adding debug print
+//        print("🚀 Calling Firebase sendKindness")//adding debug print
         
         let result = try await functions
             .httpsCallable("sendKindness")
@@ -42,7 +42,7 @@ final class FirebaseFunctionsService {
                 "isCustom": isCustom
             ])
         
-        print("✅ Firebase sendKindness returned:", result.data)// adding debug print
+//        print("✅ Firebase sendKindness returned:", result.data)// adding debug print
 
         guard let response = result.data as? [String: Any] else {
             throw NSError(
@@ -191,6 +191,32 @@ final class FirebaseFunctionsService {
         return response
     }
     
+    
+    func reportSmileDrop(
+        smileDropID: String,
+        reason: String
+    ) async throws {
+
+        let result = try await functions
+            .httpsCallable("reportSmileDrop")
+            .call([
+                "smileDropID": smileDropID,
+                "reason": reason
+            ])
+
+        guard let response = result.data as? [String: Any],
+              response["success"] as? Bool == true else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: -1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Unable to confirm that the report was submitted."
+                ]
+            )
+        }
+    }
     
     func blockUser(blockedUserID: String) async throws {
         let result = try await functions

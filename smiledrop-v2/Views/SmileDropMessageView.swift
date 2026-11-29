@@ -7,6 +7,7 @@ struct SmileDropMessageView: View {
 
     @EnvironmentObject private var authManager: AuthManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     
     @State private var showSafetyOptions = false
     @State private var showReportReasons = false
@@ -89,7 +90,7 @@ struct SmileDropMessageView: View {
 
                         Button("Cancel", role: .cancel) {}
                     }
-                    
+                    .tint(colorScheme == .dark ? .white : .blue)
                     //end block sender
 
                     //provide reasons for blocking the user

@@ -14,6 +14,8 @@ final class AuthManager: ObservableObject {
     @Published private(set) var phoneNumber: String?
     @Published private(set) var isDeletingAccount = false
     @Published var accountDeletionError: String?
+    @Published private(set) var isAccountSuspended = false
+    @Published private(set) var isAccountStatusVerified = false
     var isPhoneVerified: Bool {
         guard let phoneNumber else { return false }
         return !phoneNumber.isEmpty
@@ -26,7 +28,9 @@ final class AuthManager: ObservableObject {
             .countryName(from: phoneNumber)
     }
     var isAccountReady: Bool {
-        guard isEmailVerified,
+        guard isAccountStatusVerified,
+              !isAccountSuspended,
+              isEmailVerified,
               isPhoneVerified,
               isAgeConfirmed,
               hasCompletedProfile,
@@ -38,12 +42,18 @@ final class AuthManager: ObservableObject {
     }
     private let db = Firestore.firestore()
     private var authListener: AuthStateDidChangeListenerHandle?
+    private var profileListener: ListenerRegistration?
+    private var profileListenerID = UUID()
+    private var observedUID: String?
     init() {
         authListener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             Task { @MainActor in
                 guard let self else { return }
                 guard Auth.auth().currentUser?.uid == user?.uid else { return }
                 self.isLoading = true
+                if self.observedUID != user?.uid || user?.isEmailVerified != true {
+                    self.stopProfileListener()
+                }
                 self.hasCountryCode = false
                 self.user = user
                 self.phoneNumber = user?.phoneNumber
@@ -72,6 +82,7 @@ final class AuthManager: ObservableObject {
         }
     }
     deinit {
+        profileListener?.remove()
         if let authListener {
             Auth.auth().removeStateDidChangeListener(authListener)
         }
@@ -84,6 +95,7 @@ final class AuthManager: ObservableObject {
             withEmail: email,
             password: password
         )
+        if user?.uid != result.user.uid { stopProfileListener() }
         user = result.user
         phoneNumber = result.user.phoneNumber
         isEmailVerified = result.user.isEmailVerified
@@ -98,6 +110,7 @@ final class AuthManager: ObservableObject {
             withEmail: email,
             password: password
         )
+        if user?.uid != result.user.uid { stopProfileListener() }
         user = result.user
         phoneNumber = result.user.phoneNumber
         isEmailVerified = result.user.isEmailVerified
@@ -209,7 +222,54 @@ final class AuthManager: ObservableObject {
         guard user?.uid == uid else { return }
         isAgeConfirmed = eligible
     }
+    private func stopProfileListener() {
+        profileListener?.remove()
+        profileListener = nil
+        profileListenerID = UUID()
+        observedUID = nil
+        isAccountSuspended = false
+        isAccountStatusVerified = false
+    }
+
+    private func observeAccountStatus(for uid: String) {
+        guard user?.uid == uid, Auth.auth().currentUser?.uid == uid else { return }
+        guard observedUID != uid || profileListener == nil else { return }
+        stopProfileListener()
+        observedUID = uid
+        let listenerID = profileListenerID
+        profileListener = db.collection("users").document(uid)
+            .addSnapshotListener(includeMetadataChanges: true) { [weak self] snapshot, error in
+                Task { @MainActor in
+                    guard let self,
+                          self.profileListenerID == listenerID,
+                          self.user?.uid == uid,
+                          Auth.auth().currentUser?.uid == uid else { return }
+                    guard error == nil, let snapshot else {
+                        self.isAccountStatusVerified = false
+                        self.profileListener?.remove()
+                        self.profileListener = nil
+                        return
+                    }
+                    let status = snapshot.data()?["accountStatus"] as? String ?? "active"
+                    if status != "active" {
+                        self.isAccountSuspended = true
+                    }
+                    guard !snapshot.metadata.isFromCache else { return }
+                    self.isAccountSuspended = status != "active"
+                    self.isAccountStatusVerified = true
+                }
+            }
+    }
+
+    func retryAccountStatus() {
+        guard let uid = user?.uid else { return }
+        profileListener?.remove()
+        profileListener = nil
+        observeAccountStatus(for: uid)
+    }
+
     func loadProfile(for uid: String) async {
+        observeAccountStatus(for: uid)
         do {
             let snapshot = try await db
                 .collection("users")
@@ -286,6 +346,7 @@ final class AuthManager: ObservableObject {
     }
     func signOut() throws {
         try Auth.auth().signOut()
+        stopProfileListener()
         user = nil
         phoneNumber = nil
         isEmailVerified = false

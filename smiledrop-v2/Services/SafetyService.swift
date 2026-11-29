@@ -14,7 +14,9 @@ import Foundation
 
 import FirebaseAuth
 
-import FirebaseFirestore
+//import FirebaseFirestore
+
+//private let db = Firestore.firestore()
 
 // MARK: - Report Reasons
 
@@ -106,7 +108,7 @@ final class SafetyService {
 
     static let shared = SafetyService()
 
-    private let db = Firestore.firestore()
+//    private let db = Firestore.firestore()
 
     private init() {}
 
@@ -526,45 +528,18 @@ final class SafetyService {
     // MARK: Reporting
 
     func reportSmileDrop(
-
         smileDrop: SmileDropMessage,
-
         reason: ReportReason
-
     ) async throws {
 
-        guard let reporterID =
-
-                Auth.auth().currentUser?.uid
-
-        else {
-
+        guard Auth.auth().currentUser?.uid != nil else {
             throw SafetyError.noAuthenticatedUser
-
         }
 
-        let reportReference =
-
-            db.collection("reports").document()
-
-        try await reportReference.setData([
-
-            "reporterID": reporterID,
-
-            "reportedUserID": smileDrop.senderID,
-
-            "smileDropID": smileDrop.id,
-
-            "message": smileDrop.message,
-
-            "reason": reason.rawValue,
-
-            "status": "pending",
-
-            "createdAt": FieldValue.serverTimestamp()
-
-        ])
-
+        try await FirebaseFunctionsService.shared.reportSmileDrop(
+            smileDropID: smileDrop.id,
+            reason: reason.rawValue
+        )
     }
 
     // MARK: Blocking
@@ -594,74 +569,6 @@ final class SafetyService {
         )
 
     }
-
-    // MARK: Block Lookup
-
-//    func usersAreBlocked(
-
-//        userA: String,
-
-//        userB: String
-
-//    ) async throws -> Bool {
-
-//
-
-//        let firstID = Self.blockDocumentID(
-
-//            blockerID: userA,
-
-//            blockedID: userB
-
-//        )
-
-//
-
-//        let secondID = Self.blockDocumentID(
-
-//            blockerID: userB,
-
-//            blockedID: userA
-
-//        )
-
-//
-
-//        async let first =
-
-//            db.collection("blocks")
-
-//                .document(firstID)
-
-//                .getDocument()
-
-//
-
-//        async let second =
-
-//            db.collection("blocks")
-
-//                .document(secondID)
-
-//                .getDocument()
-
-//
-
-//        let (firstSnapshot, secondSnapshot) =
-
-//            try await (first, second)
-
-//
-
-//        return firstSnapshot.exists ||
-
-//               secondSnapshot.exists
-
-//    }
-
-//
-
-//
 
     static func blockDocumentID(
 

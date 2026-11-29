@@ -1,4 +1,3 @@
-
 import SwiftUI
 
 struct ContentView: View {
@@ -21,6 +20,29 @@ struct ContentView: View {
 
                 EmailVerificationView()
 
+            } else if authManager.isAccountSuspended {
+
+                SuspendedAccountView()
+
+            } else if !authManager.isAccountStatusVerified {
+
+                VStack(spacing: 20) {
+
+                    ProgressView()
+
+                    Text("Verifying your account...")
+                        .font(.headline)
+
+                    Button("Retry") {
+                        authManager.retryAccountStatus()
+                    }
+
+                    Button("Sign Out", role: .destructive) {
+                        try? authManager.signOut()
+                    }
+                }
+                .padding()
+
             } else if !authManager.isAccountReady {
 
                 SmileNameOnboardingView()
@@ -28,6 +50,7 @@ struct ContentView: View {
             } else {
 
                 SmileDropMainView()
+
             }
         }
         .environmentObject(authManager)
@@ -82,6 +105,7 @@ struct ContentView: View {
         } message: {
 
             Text(authManager.accountDeletionError ?? "")
+
         }
     }
 }
