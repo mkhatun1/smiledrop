@@ -238,4 +238,35 @@ final class FirebaseFunctionsService {
         }
     }
 
+    func signInWithSmileName(
+        smileName: String,
+        password: String
+    ) async throws -> String {
+
+        let result = try await functions
+            .httpsCallable("signInWithSmileName")
+            .call([
+                "smileName": smileName,
+                "password": password
+            ])
+
+        guard let response = result.data as? [String: Any],
+              response["success"] as? Bool == true,
+              let customToken = response["customToken"] as? String,
+              !customToken.isEmpty else {
+
+            throw NSError(
+                domain: "SmileDrop",
+                code: 30,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Unable to sign in. Please try again."
+                ]
+            )
+        }
+
+        return customToken
+    }
+
+    
 }

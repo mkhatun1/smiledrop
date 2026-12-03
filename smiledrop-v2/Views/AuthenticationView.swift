@@ -7,7 +7,7 @@
 
 import SwiftUI
 import FirebaseAuth
-
+import FirebaseFunctions
 // MARK: - Login and Registration
 struct AuthenticationView: View {
     @EnvironmentObject private var authManager: AuthManager
@@ -48,15 +48,21 @@ struct AuthenticationView: View {
                     .padding(.horizontal)
 
                 VStack(spacing: 16) {
+
                     TextField("", text: $email,
-                              prompt: Text("Email address").foregroundColor(.secondary))
-                        .textContentType(.emailAddress)
+                              prompt: Text(
+                                  isCreatingAccount
+                                  ? "Email address"
+                                  : "Email or Smile Name"
+                              ).foregroundColor(.secondary))
+                        .textContentType(isCreatingAccount ? .emailAddress : .username)
                         .textInputAutocapitalization(.never)
-                        .keyboardType(.emailAddress)
+                        .keyboardType(isCreatingAccount ? .emailAddress : .default)
                         .autocorrectionDisabled()
                         .foregroundStyle(Color.primary)
                         .padding()
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+
 
                     SecureField("", text: $password,
                                 prompt: Text("Password").foregroundColor(.secondary))
@@ -163,7 +169,11 @@ struct AuthenticationView: View {
     private func authenticate() {
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanEmail.isEmpty, !password.isEmpty else {
-            showAlert("Please enter your email and password.")
+            showAlert(
+                isCreatingAccount
+                ? "Please enter your email and password."
+                : "Please enter your email or Smile Name and password."
+            )
             return
         }
 
@@ -204,8 +214,8 @@ struct AuthenticationView: View {
 
     private func resetPassword() {
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanEmail.isEmpty else {
-            showAlert("Enter your email address first.")
+        guard cleanEmail.contains("@") else {
+            showAlert("Enter your registered email address to reset your password.")
             return
         }
 
@@ -226,29 +236,57 @@ struct AuthenticationView: View {
         showMessage = true
     }
 
+
     private func readableMessage(for error: Error) -> String {
+
         let nsError = error as NSError
-        guard let code = AuthErrorCode(rawValue: nsError.code) else {
+
+        if nsError.domain == FunctionsErrorDomain {
+
+            switch FunctionsErrorCode(rawValue: nsError.code) {
+
+            case .unauthenticated:
+                return "The email, Smile Name, or password is incorrect."
+
+            case .resourceExhausted:
+                return "Too many attempts. Please wait and try again."
+
+            case .unavailable, .deadlineExceeded:
+                return "Sign-in is temporarily unavailable. Please try again."
+
+            default:
+                return "Unable to sign in. Please try again."
+            }
+        }
+
+        guard nsError.domain == AuthErrorDomain,
+              let code = AuthErrorCode(rawValue: nsError.code) else {
             return error.localizedDescription
         }
 
         switch code {
+
         case .invalidEmail:
             return "Please enter a valid email address."
+
         case .emailAlreadyInUse:
             return "An account already exists with this email."
+
         case .weakPassword:
             return "Please choose a stronger password."
-        case .wrongPassword, .invalidCredential:
-            return "The email or password is incorrect."
-        case .userNotFound:
-            return "No account was found with this email."
+
+        case .wrongPassword, .invalidCredential, .userNotFound:
+            return "The email, Smile Name, or password is incorrect."
+
         case .networkError:
             return "Please check your internet connection."
+
         case .tooManyRequests:
             return "Too many attempts. Please wait and try again."
+
         default:
             return error.localizedDescription
         }
     }
+
 }

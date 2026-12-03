@@ -102,19 +102,49 @@ final class AuthManager: ObservableObject {
         // Send verification email before granting app access.
         try await result.user.sendEmailVerification()
     }
+
     func signIn(
         email: String,
         password: String
     ) async throws {
-        let result = try await Auth.auth().signIn(
-            withEmail: email,
-            password: password
+
+        let identifier = email.trimmingCharacters(
+            in: .whitespacesAndNewlines
         )
-        if user?.uid != result.user.uid { stopProfileListener() }
+
+        let result: AuthDataResult
+
+        if identifier.contains("@") {
+
+            // Standard email authentication.
+            result = try await Auth.auth().signIn(
+                withEmail: identifier,
+                password: password
+            )
+
+        } else {
+
+            // Smile Name authentication.
+            let customToken = try await FirebaseFunctionsService.shared
+                .signInWithSmileName(
+                    smileName: identifier,
+                    password: password
+                )
+
+            result = try await Auth.auth().signIn(
+                withCustomToken: customToken
+            )
+        }
+
+        if user?.uid != result.user.uid {
+            stopProfileListener()
+        }
+
         user = result.user
         phoneNumber = result.user.phoneNumber
         isEmailVerified = result.user.isEmailVerified
     }
+
     func refreshEmailVerification() async throws {
         guard let currentUser = Auth.auth().currentUser else { return }
         try await currentUser.reload()

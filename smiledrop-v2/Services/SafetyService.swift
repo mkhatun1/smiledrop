@@ -355,10 +355,11 @@ final class SafetyService {
           "shut up",
 
           "stfu",
-
           "fuck you",
-
           "f u",
+          "f**k",
+          "f***u",
+          "f   u",
 
           // Sexual content and solicitation
 
