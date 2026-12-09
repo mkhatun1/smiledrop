@@ -1,4 +1,3 @@
-import Foundation
 
 struct SmileDropMessage: Identifiable {
     let id: String
@@ -9,4 +8,5 @@ struct SmileDropMessage: Identifiable {
     let requestID: String
     let isRead: Bool
     let createdAt: Date?
+    let isAutomatic: Bool
 }

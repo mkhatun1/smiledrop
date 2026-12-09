@@ -24,6 +24,7 @@ final class InboxManager: ObservableObject {
 
     func startListening(for recipientID: String) {
         stopListening()
+        listenerStartedAt = Date()
         
         hasReceivedInitialSnapshot = false
         knownMessageIDs = []
@@ -79,7 +80,8 @@ final class InboxManager: ObservableObject {
                             message: message,
                             requestID: data["requestID"] as? String ?? "",
                             isRead: data["isRead"] as? Bool ?? false,
-                            createdAt: timestamp?.dateValue()
+                            createdAt: timestamp?.dateValue(),
+                            isAutomatic: data["isAutomatic"] as? Bool ?? false
                         )
                     }
                     .sorted {
