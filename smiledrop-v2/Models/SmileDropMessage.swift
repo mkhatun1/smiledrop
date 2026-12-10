@@ -1,3 +1,4 @@
+import Foundation
 
 struct SmileDropMessage: Identifiable {
     let id: String

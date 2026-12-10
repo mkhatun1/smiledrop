@@ -42,6 +42,7 @@ struct HomeView: View {
     @State private var isShowingRequestError = false
     @State private var activeSheet: ActiveSheet?
     @State private var showSendSmileDrop = false
+    @State private var isCreatingSmileRequest = false
 
     var body: some View {
         ScrollView {
@@ -73,11 +74,14 @@ struct HomeView: View {
                 .padding(.horizontal, 28)
 
                 // replacing old mira message match found loop with smile request manager loop StatusCard
-                if smileRequestManager.activeRequest != nil {
+                if isCreatingSmileRequest ||
+                    smileRequestManager.activeRequest != nil {
                     FindingStatusCard {
                         cancelMatchSearch()
                     }
-                } else {
+                    .disabled(isCreatingSmileRequest)
+                }
+                else {
                     FeelingSelectionCard(
                         selectedFeeling: $selectedFeeling,
                         showSmileMatchPrompt: $showSmileMatchPrompt,
@@ -233,6 +237,10 @@ struct HomeView: View {
             return
         }
 
+        guard !isCreatingSmileRequest else {
+            return
+        }
+
         guard smileRequestManager.activeRequest == nil else {
             showRequestError(
                 "You already have an active Smile Match request."
@@ -242,7 +250,13 @@ struct HomeView: View {
 
         let feeling = selectedFeeling ?? "low"
 
+        isCreatingSmileRequest = true
+
         Task {
+            defer {
+                isCreatingSmileRequest = false
+            }
+
             do {
                 let response = try await FirebaseFunctionsService.shared
                     .createSmileRequest(feeling: feeling)
@@ -258,204 +272,12 @@ struct HomeView: View {
                         ]
                     )
                 }
-
-                // SmileRequestManager observes waiting requests.
-                // A matched Smile Drop will appear in the Inbox.
-
             } catch {
                 selectedFeeling = nil
                 showRequestError(error.localizedDescription)
             }
         }
     }
-
-//}
-
-//    //Match with available SD
-//    @MainActor
-//    private func matchAvailableKindness(
-//        requestID: String,
-//        requesterID: String
-//    ) async {
-//
-//        do {
-//            let snapshot = try await db.collection("kindnessPool")
-//                .whereField("status", isEqualTo: "available")
-//                .limit(to: 25)
-//                .getDocuments()
-//
-////            // Do not send someone's own pooled Smile Drop back to them.
-////            let eligibleMessages = snapshot.documents.filter { document in
-////                let senderID =
-////                    document.data()["senderID"] as? String ?? ""
-////
-////                return !senderID.isEmpty &&
-////                       senderID != requesterID
-////            }
-////
-////            guard let selectedPoolMessage =
-////                    eligibleMessages.randomElement()
-////            else {
-////                print("No pooled Smile Drops currently available.")
-////                return
-////            }
-//
-//            //adding updated code to refelect blocked user cheking
-//            var eligibleMessages: [QueryDocumentSnapshot] = []
-//
-//            for document in snapshot.documents {
-//
-//                let senderID =
-//                    document.data()["senderID"] as? String ?? ""
-//
-//                guard
-//                    !senderID.isEmpty,
-//                    senderID != requesterID
-//                else {
-//                    continue
-//                }
-//
-//                let blocked =
-//                    try await SafetyService.shared.usersAreBlocked(
-//                        userA: requesterID,
-//                        userB: senderID
-//                    )
-//
-//                if !blocked {
-//                    eligibleMessages.append(document)
-//                }
-//            }
-//
-//            guard let selectedPoolMessage =
-//                    eligibleMessages.randomElement()
-//            else {
-//                print(
-//                    "No eligible pooled Smile Drops are available."
-//                )
-//                return
-//            }//------
-
-//            let poolReference = db.collection("kindnessPool")
-//                .document(selectedPoolMessage.documentID)
-//
-//            let requestReference = db.collection("smileRequests")
-//                .document(requestID)
-//
-//            let smileDropReference = db.collection("smileDrops")
-//                .document()
-//
-//            try await db.runTransaction { transaction, errorPointer in
-//                do {
-//                    let latestPool =
-//                        try transaction.getDocument(poolReference)
-//
-//                    let latestRequest =
-//                        try transaction.getDocument(requestReference)
-//
-//                    guard
-//                        let poolData = latestPool.data(),
-//                        poolData["status"] as? String == "available"
-//                    else {
-//                        throw NSError(
-//                            domain: "SmileDrop",
-//                            code: 20,
-//                            userInfo: [
-//                                NSLocalizedDescriptionKey:
-//                                    "That pooled Smile Drop is no longer available."
-//                            ]
-//                        )
-//                    }
-//
-//                    guard
-//                        latestRequest.data()?["status"] as? String
-//                            == "waiting"
-//                    else {
-//                        throw NSError(
-//                            domain: "SmileDrop",
-//                            code: 21,
-//                            userInfo: [
-//                                NSLocalizedDescriptionKey:
-//                                    "This Smile Drop request is no longer waiting."
-//                            ]
-//                        )
-//                    }
-//
-//                    guard
-//                        let message =
-//                            poolData["message"] as? String,
-//                        let senderID =
-//                            poolData["senderID"] as? String
-//                    else {
-//                        throw NSError(
-//                            domain: "SmileDrop",
-//                            code: 22,
-//                            userInfo: [
-//                                NSLocalizedDescriptionKey:
-//                                    "The stored Smile Drop is invalid."
-//                            ]
-//                        )
-//                    }
-//
-//                    // Create the actual delivered Smile Drop.
-//                    transaction.setData([
-//                        "requestID": requestID,
-//                        "senderID": senderID,
-//                        "senderSmileName":
-//                            poolData["senderSmileName"] as? String
-//                            ?? "Smile Match",
-//                        "senderCountry":
-//                            poolData["senderCountry"] as? String
-//                            ?? "",
-//                        "recipientID": requesterID,
-//                        "message": message,
-//                        "isRead": false,
-//                        "source": "kindnessPool",
-//                        "kindnessPoolID":
-//                            selectedPoolMessage.documentID,
-//                        "createdAt":
-//                            FieldValue.serverTimestamp()
-//                    ], forDocument: smileDropReference)
-//
-//                    // Mark the request as fulfilled.
-//                    transaction.updateData([
-//                        "status": "matched",
-//                        "smileDropID":
-//                            smileDropReference.documentID,
-//                        "kindnessPoolID":
-//                            selectedPoolMessage.documentID,
-//                        "matchedAt":
-//                            FieldValue.serverTimestamp()
-//                    ], forDocument: requestReference)
-//
-//                    // Mark pooled message as used.
-//                    transaction.updateData([
-//                        "status": "used",
-//                        "recipientID": requesterID,
-//                        "requestID": requestID,
-//                        "smileDropID":
-//                            smileDropReference.documentID,
-//                        "usedAt":
-//                            FieldValue.serverTimestamp()
-//                    ], forDocument: poolReference)
-//
-//                    return nil
-//
-//                } catch {
-//                    errorPointer?.pointee = error as NSError
-//                    return nil
-//                }
-//            }
-//
-//            print("✅ Stored Smile Drop delivered from kindnessPool")
-//
-//        } catch {
-//            print(
-//                "❌ Could not match pooled Smile Drop:",
-//                error.localizedDescription
-//            )
-//        }
-//    }//Close availableKindness function
-//
     
     //Updated cancelMatchsearch with smilerequestManager
     private func cancelMatchSearch() {

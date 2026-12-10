@@ -55,91 +55,92 @@ struct SmileDropMessageView: View {
                             RoundedRectangle(cornerRadius: 18)
                         )
                     
-                    appreciationSection
-                    
-                    //adding report/block user button for safety
-                    
-                    Button {
-                        showSafetyOptions = true
-                    } label: {
-                        Label(
+                    if !message.isAutomatic {
+                        appreciationSection
+                        
+                        //adding report/block user button for safety
+                        
+                        Button {
+                            showSafetyOptions = true
+                        } label: {
+                            Label(
+                                "Safety Options",
+                                systemImage: "shield"
+                            )
+                            .font(.subheadline)
+                        }
+                        .foregroundStyle(.secondary)// -> report user code ends here
+                        
+                        //add block sender dialog
+                        .confirmationDialog(
                             "Safety Options",
-                            systemImage: "shield"
-                        )
-                        .font(.subheadline)
-                    }
-                    .foregroundStyle(.secondary)// -> report user code ends here
-
-                    //add block sender dialog
-                    .confirmationDialog(
-                        "Safety Options",
-                        isPresented: $showSafetyOptions,
-                        titleVisibility: .visible
-                    ) {
-
-                        Button("Report This Smile Drop") {
-                            showReportReasons = true
-                        }
-
-                        Button(
-                            "Block Sender",
-                            role: .destructive
+                            isPresented: $showSafetyOptions,
+                            titleVisibility: .visible
                         ) {
-                            showBlockConfirmation = true
+                            
+                            Button("Report This Smile Drop") {
+                                showReportReasons = true
+                            }
+                            
+                            Button(
+                                "Block Sender",
+                                role: .destructive
+                            ) {
+                                showBlockConfirmation = true
+                            }
+                            
+                            Button("Cancel", role: .cancel) {}
                         }
-
-                        Button("Cancel", role: .cancel) {}
-                    }
-                    .tint(colorScheme == .dark ? .white : .blue)
-                    //end block sender
-
-                    //provide reasons for blocking the user
-                    
-                    .confirmationDialog(
-                        "Why are you reporting this message?",
-                        isPresented: $showReportReasons,
-                        titleVisibility: .visible
-                    ) {
-                        ForEach(ReportReason.allCases) { reason in
-                            Button(reason.rawValue) {
-                                Task {
-                                    await reportMessage(reason)
+                        .tint(colorScheme == .dark ? .white : .blue)
+                        //end block sender
+                        
+                        //provide reasons for blocking the user
+                        
+                        .confirmationDialog(
+                            "Why are you reporting this message?",
+                            isPresented: $showReportReasons,
+                            titleVisibility: .visible
+                        ) {
+                            ForEach(ReportReason.allCases) { reason in
+                                Button(reason.rawValue) {
+                                    Task {
+                                        await reportMessage(reason)
+                                    }
                                 }
                             }
-                        }
-
-                        Button("Cancel", role: .cancel) {}
-                    }//close the block user confirmation code
-                    
-                    //--------block sender------------
-                    .alert(
-                        "Block this sender?",
-                        isPresented: $showBlockConfirmation
-                    ) {
-                        Button("Cancel", role: .cancel) {}
-
-                        Button("Block", role: .destructive) {
-                            Task {
-                                await blockSender()
+                            
+                            Button("Cancel", role: .cancel) {}
+                        }//close the block user confirmation code
+                        
+                        //--------block sender------------
+                        .alert(
+                            "Block this sender?",
+                            isPresented: $showBlockConfirmation
+                        ) {
+                            Button("Cancel", role: .cancel) {}
+                            
+                            Button("Block", role: .destructive) {
+                                Task {
+                                    await blockSender()
+                                }
                             }
-                        }
-
-                    } message: {
-                        Text(
-                            "Smile Drop will prevent future matches between you and this person."
-                        )
-                    }//close block sender with the above text
-                    
-                    //add safety message alert
-                    .alert(
-                        "Smile Drop",
-                        isPresented: $showSafetyResult
-                    ) {
-                        Button("OK", role: .cancel) {}
-                    } message: {
-                        Text(safetyMessage)
-                    }//close safetymessage alert
-                    
+                            
+                        } message: {
+                            Text(
+                                "Smile Drop will prevent future matches between you and this person."
+                            )
+                        }//close block sender with the above text
+                        
+                        //add safety message alert
+                        .alert(
+                            "Smile Drop",
+                            isPresented: $showSafetyResult
+                        ) {
+                            Button("OK", role: .cancel) {}
+                        } message: {
+                            Text(safetyMessage)
+                        }//close safetymessage alert
+                    } // End non-automatic message options
 //features/report-user
                 }
                 .padding()
@@ -154,9 +155,11 @@ struct SmileDropMessageView: View {
                 }
             }
             .task {
-                await appreciationManager.loadAppreciation(
-                    for: message.id
-                )
+                if !message.isAutomatic {
+                    await appreciationManager.loadAppreciation(
+                        for: message.id
+                    )
+                }
             }
         }
     }
